@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import type { Product } from '@/lib/data';
+import type { Product, Transaction } from '@/lib/data';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from './ui/button';
@@ -84,7 +84,7 @@ export function SalesForm() {
   const processSale = async (method: 'Cash' | 'Online') => {
       setIsProcessing(true);
       try {
-        await addTransaction({
+        const transactionPayload: Omit<Transaction, 'id' | 'date'> = {
             items: cart.map(item => ({
                 productId: item.product.id,
                 name: item.product.name,
@@ -93,10 +93,15 @@ export function SalesForm() {
             })),
             total,
             paymentMethod: method,
-            buyerName: buyerName || undefined,
             rep: user!.name,
             group: user!.group!,
-        });
+        };
+
+        if (buyerName) {
+            transactionPayload.buyerName = buyerName;
+        }
+        
+        await addTransaction(transactionPayload);
 
         toast({ title: "Sale Processed!", description: `${method} sale of ₹${total.toFixed(2)} completed.` });
         
