@@ -7,10 +7,7 @@ export default async function ReportsPage() {
     const [products, transactions] = await Promise.all([
         getProducts(),
         getTransactions()
-    ]).catch(error => {
-        console.error("Failed to fetch data for reports:", error);
-        return [[], []];
-    });
+    ]);
 
     const salesData = JSON.stringify({ products, transactions }, null, 2);
 

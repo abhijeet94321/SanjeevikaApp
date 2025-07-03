@@ -233,14 +233,14 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
           
           if (existingProduct) {
             const stockSold = productSales[existingProduct.id] || 0;
-            const stockReceived = stockReceivedRaw ? Number(stockReceivedRaw) : (stock + stockSold);
+            const stockReceived = stockReceivedRaw !== undefined ? Number(stockReceivedRaw) : (stock + stockSold);
             if (isNaN(stockReceived)) throw new Error('Invalid stockReceived value');
 
             const productData = { name: rowData.name, group: rowData.group, price, stock, stockReceived };
             const productRef = doc(db, 'products', existingProduct.id);
             writeOperations.push({ type: 'update', ref: productRef, data: productData });
           } else {
-            const stockReceived = stockReceivedRaw ? Number(stockReceivedRaw) : stock;
+            const stockReceived = stockReceivedRaw !== undefined ? Number(stockReceivedRaw) : stock;
             if (isNaN(stockReceived)) throw new Error('Invalid stockReceived value');
             
             const newProductData: Omit<Product, 'id'> = { name: rowData.name, group: rowData.group, price, stock, stockReceived };
@@ -289,7 +289,17 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
       }
 
     } catch (error: any) {
-      toast({ title: "Import Failed", description: error.message || "An unexpected error occurred during import.", variant: 'destructive' });
+      let description = error.message || "An unexpected error occurred during import.";
+      if (error?.code === 'permission-denied') {
+          description = "Permission denied. This is likely due to Firestore security rules. Please check your project's rules in the Firebase console.";
+          console.error("Firestore Permission Denied:", error);
+      }
+      toast({ 
+          title: "Import Failed", 
+          description,
+          variant: 'destructive',
+          duration: 9000
+      });
     } finally {
       setIsSubmitting(false);
       if (fileInputRef.current) {

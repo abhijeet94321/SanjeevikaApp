@@ -11,10 +11,7 @@ export default async function AdminDashboard() {
   const [products, transactions] = await Promise.all([
       getProducts(),
       getTransactions()
-  ]).catch(error => {
-      console.error("Failed to fetch dashboard data:", error);
-      return [[], []] as [Product[], Transaction[]];
-  });
+  ]);
 
   const totalSales = transactions.reduce((sum, t) => sum + t.total, 0);
   const cashSales = transactions.filter(t => t.paymentMethod === 'Cash').reduce((sum, t) => sum + t.total, 0);

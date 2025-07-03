@@ -10,24 +10,19 @@ type ProductWithSales = Product & { stockSold?: number };
 export default async function InventoryPage() {
   
   const loadData = async () => {
-    try {
-      const products = await getProducts();
-      const transactions = await getTransactions();
-      
-      const uniqueGroups = [...new Set(products.map(p => p.group))].sort();
+    const products = await getProducts();
+    const transactions = await getTransactions();
+    
+    const uniqueGroups = [...new Set(products.map(p => p.group))].sort();
 
-      const productsData: ProductWithSales[] = products.map(product => {
-        const stockSold = transactions
-          .flatMap(t => t.items)
-          .filter(item => item.productId === product.id)
-          .reduce((sum, item) => sum + item.quantity, 0);
-        return { ...product, stockSold };
-      });
-      return { productsWithSales: productsData, groups: uniqueGroups };
-    } catch (error) {
-      console.error("Failed to load inventory data:", error);
-      return { productsWithSales: [], groups: [] };
-    }
+    const productsData: ProductWithSales[] = products.map(product => {
+      const stockSold = transactions
+        .flatMap(t => t.items)
+        .filter(item => item.productId === product.id)
+        .reduce((sum, item) => sum + item.quantity, 0);
+      return { ...product, stockSold };
+    });
+    return { productsWithSales: productsData, groups: uniqueGroups };
   };
   
   const { productsWithSales, groups } = await loadData();
