@@ -1,15 +1,42 @@
-import { products, transactions } from "@/lib/data";
+'use client';
+import { getProducts, getTransactions } from "@/lib/db";
 import { InventoryTable } from "@/components/inventory-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import React from "react";
+import type { Product } from "@/lib/data";
+
+type ProductWithSales = Product & { stockSold?: number };
 
 export default function InventoryPage() {
-  const productsWithSales = products.map(product => {
-    const stockSold = transactions
-      .flatMap(t => t.items)
-      .filter(item => item.productId === product.id)
-      .reduce((sum, item) => sum + item.quantity, 0);
-    return { ...product, stockSold };
-  });
+  const [productsWithSales, setProductsWithSales] = React.useState<ProductWithSales[]>([]);
+  const [loading, setLoading] = React.useState(true);
+
+  const loadData = () => {
+    const products = getProducts();
+    const transactions = getTransactions();
+    
+    const productsData = products.map(product => {
+      const stockSold = transactions
+        .flatMap(t => t.items)
+        .filter(item => item.productId === product.id)
+        .reduce((sum, item) => sum + item.quantity, 0);
+      return { ...product, stockSold };
+    });
+    setProductsWithSales(productsData);
+    setLoading(false);
+  };
+  
+  React.useEffect(() => {
+    loadData();
+  }, []);
+
+  if (loading) {
+     return (
+      <div className="flex h-screen w-full items-center justify-center bg-background">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Product } from "@/lib/data";
+import type { Product } from "@/lib/data";
 import {
   Table,
   TableBody,
@@ -33,6 +33,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { addProduct, deleteProduct, updateProduct } from "@/lib/db";
 
 type ProductWithSales = Product & { stockSold?: number };
 type SortKey = keyof ProductWithSales | '';
@@ -70,20 +71,22 @@ export function InventoryTable({ initialProducts }: { initialProducts: ProductWi
   const handleAddOrEditProduct = (productData: Omit<Product, 'id'> & { id?: string }) => {
     if (editingProduct) {
       // Edit
-      const updatedProduct = { ...editingProduct, ...productData };
-      setProducts(products.map(p => p.id === updatedProduct.id ? updatedProduct : p));
-      toast({ title: "Product Updated", description: `${updatedProduct.name} has been successfully updated.` });
+      const productToUpdate = { ...editingProduct, ...productData, stockSold: editingProduct.stockSold || 0 };
+      const updatedProductFromDb = updateProduct(productToUpdate);
+      setProducts(products.map(p => p.id === updatedProductFromDb.id ? { ...updatedProductFromDb, stockSold: p.stockSold } : p));
+      toast({ title: "Product Updated", description: `${updatedProductFromDb.name} has been successfully updated.` });
     } else {
       // Add
-      const newProduct: ProductWithSales = { ...productData, id: `P${Date.now()}`, stockSold: 0 };
-      setProducts([newProduct, ...products]);
-      toast({ title: "Product Added", description: `${newProduct.name} has been successfully added.` });
+      const newProductFromDb = addProduct(productData as Omit<Product, 'id'>);
+      setProducts([{ ...newProductFromDb, stockSold: 0 }, ...products]);
+      toast({ title: "Product Added", description: `${newProductFromDb.name} has been successfully added.` });
     }
     setEditingProduct(null);
     setFormOpen(false);
   };
 
   const handleDeleteProduct = (productId: string) => {
+    deleteProduct(productId);
     setProducts(products.filter(p => p.id !== productId));
     toast({ title: "Product Deleted", description: "The product has been removed.", variant: 'destructive' });
   };

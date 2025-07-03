@@ -1,11 +1,32 @@
+'use client';
 import { DashboardCard } from "@/components/dashboard-card";
-import { products, transactions } from "@/lib/data";
+import { getProducts, getTransactions } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { DollarSign, Package, Users, Activity, Wallet, QrCode, TrendingUp } from "lucide-react";
+import { DollarSign, Wallet, QrCode, TrendingUp } from "lucide-react";
+import React from "react";
+import type { Product, Transaction } from "@/lib/data";
 
 export default function AdminDashboard() {
+  const [products, setProducts] = React.useState<Product[]>([]);
+  const [transactions, setTransactions] = React.useState<Transaction[]>([]);
+  const [loading, setLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    setProducts(getProducts());
+    setTransactions(getTransactions());
+    setLoading(false);
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-background">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+      </div>
+    );
+  }
+
   const totalSales = transactions.reduce((sum, t) => sum + t.total, 0);
   const cashSales = transactions.filter(t => t.paymentMethod === 'Cash').reduce((sum, t) => sum + t.total, 0);
   const onlineSales = transactions.filter(t => t.paymentMethod === 'Online').reduce((sum, t) => sum + t.total, 0);

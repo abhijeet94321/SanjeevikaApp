@@ -1,7 +1,8 @@
 "use client";
 import * as React from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import { transactions, Transaction } from '@/lib/data';
+import { getTransactions } from '@/lib/db';
+import type { Transaction } from '@/lib/data';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -12,8 +13,23 @@ import { Download } from 'lucide-react';
 
 export default function TransactionsPage() {
     const { user } = useAuth();
+    const [transactions, setTransactions] = React.useState<Transaction[]>([]);
+    const [loading, setLoading] = React.useState(true);
     const [filterPayment, setFilterPayment] = React.useState('all');
     const [filterDate, setFilterDate] = React.useState('');
+    
+    React.useEffect(() => {
+        setTransactions(getTransactions());
+        setLoading(false);
+    }, []);
+
+    if (loading) {
+       return (
+        <div className="flex h-screen w-full items-center justify-center bg-background">
+            <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+        </div>
+      );
+    }
 
     const repTransactions = user ? transactions.filter(t => t.group === user.group) : [];
 

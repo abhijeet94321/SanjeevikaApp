@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import { Product } from '@/lib/data';
+import type { Product } from '@/lib/data';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from './ui/button';
@@ -12,23 +12,29 @@ import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Trash2 } from 'lucide-react';
 import Image from 'next/image';
+import { getProducts, addTransaction } from '@/lib/db';
 
 type CartItem = {
   product: Product;
   quantity: number;
 };
 
-export function SalesForm({ allProducts }: { allProducts: Product[] }) {
+export function SalesForm() {
   const { user } = useAuth();
   const { toast } = useToast();
 
+  const [products, setProducts] = React.useState<Product[]>([]);
   const [cart, setCart] = React.useState<CartItem[]>([]);
   const [buyerName, setBuyerName] = React.useState('');
   const [paymentMethod, setPaymentMethod] = React.useState<'Cash' | 'Online'>('Cash');
   const [isQrOpen, setQrOpen] = React.useState(false);
   const [onlinePaymentSuccess, setOnlinePaymentSuccess] = React.useState(false);
   
-  const availableProducts = user ? allProducts.filter(p => p.group === user.group) : [];
+  React.useEffect(() => {
+    setProducts(getProducts());
+  }, []);
+
+  const availableProducts = user ? products.filter(p => p.group === user.group) : [];
 
   const addToCart = (productId: string) => {
     const product = availableProducts.find(p => p.id === productId);
@@ -36,14 +42,18 @@ export function SalesForm({ allProducts }: { allProducts: Product[] }) {
     
     const existingItem = cart.find(item => item.product.id === productId);
     if (!existingItem) {
-      setCart([...cart, { product, quantity: 1 }]);
+      if (product.stock > 0) {
+        setCart([...cart, { product, quantity: 1 }]);
+      } else {
+        toast({ variant: 'destructive', title: "Out of stock" });
+      }
     }
   };
 
   const updateQuantity = (productId: string, quantity: number) => {
     const product = availableProducts.find(p => p.id === productId);
     if (!product || quantity < 1 || quantity > product.stock) {
-      toast({ variant: 'destructive', title: "Invalid quantity" });
+      toast({ variant: 'destructive', title: "Invalid quantity or not enough stock" });
       return;
     }
     setCart(cart.map(item => item.product.id === productId ? { ...item, quantity } : item));
@@ -55,11 +65,26 @@ export function SalesForm({ allProducts }: { allProducts: Product[] }) {
   
   const total = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
-  const processCashSale = () => {
-      console.log("Processing cash sale:", { cart, buyerName, total });
-      toast({ title: "Sale Processed!", description: `Cash sale of ₹${total.toFixed(2)} completed.` });
+  const processSale = (method: 'Cash' | 'Online') => {
+      addTransaction({
+        items: cart.map(item => ({
+            productId: item.product.id,
+            name: item.product.name,
+            quantity: item.quantity,
+            price: item.product.price,
+        })),
+        total,
+        paymentMethod: method,
+        buyerName: buyerName || undefined,
+        rep: user!.name,
+        group: user!.group!,
+      });
+
+      toast({ title: "Sale Processed!", description: `${method} sale of ₹${total.toFixed(2)} completed.` });
+      
       setCart([]);
       setBuyerName('');
+      setProducts(getProducts());
   }
 
   const handleProcessSale = () => {
@@ -72,17 +97,14 @@ export function SalesForm({ allProducts }: { allProducts: Product[] }) {
       setOnlinePaymentSuccess(false);
       setQrOpen(true);
     } else {
-      processCashSale();
+      processSale('Cash');
     }
   };
   
   const handleQrPaymentSuccess = () => {
-     console.log("Processing online sale:", { cart, buyerName, total });
-     toast({ title: "Sale Processed!", description: `Online payment of ₹${total.toFixed(2)} successful.` });
+     processSale('Online');
      setOnlinePaymentSuccess(true);
      setQrOpen(false);
-     setCart([]);
-     setBuyerName('');
   }
 
   const handleQrDialogChange = (open: boolean) => {
@@ -107,7 +129,7 @@ export function SalesForm({ allProducts }: { allProducts: Product[] }) {
                   {availableProducts.map(p => (
                       <Card key={p.id} className="flex flex-col aspect-square">
                           <CardHeader className="p-3 flex-grow">
-                              <CardTitle className="text-sm font-semibold leading-tight min-h-[3rem]">{p.name}</CardTitle>
+                              <CardTitle className="text-sm font-semibold leading-tight min-h-[2.5rem]">{p.name}</CardTitle>
                               <CardDescription>Stock: {p.stock}</CardDescription>
                               <p className="font-semibold text-lg pt-2">₹{p.price.toFixed(2)}</p>
                           </CardHeader>

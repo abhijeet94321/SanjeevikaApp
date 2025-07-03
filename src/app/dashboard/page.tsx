@@ -1,15 +1,32 @@
 "use client"
+import React from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { DashboardCard } from "@/components/dashboard-card";
-import { products, transactions } from "@/lib/data";
+import { getProducts, getTransactions } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DollarSign, Wallet, QrCode, TrendingUp } from "lucide-react";
+import type { Product, Transaction } from "@/lib/data";
 
 export default function RepDashboard() {
   const { user } = useAuth();
-  
-  if (!user) return null;
+  const [products, setProducts] = React.useState<Product[]>([]);
+  const [transactions, setTransactions] = React.useState<Transaction[]>([]);
+  const [loading, setLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    if (user) {
+      setProducts(getProducts());
+      setTransactions(getTransactions());
+      setLoading(false);
+    }
+  }, [user]);
+
+  if (loading || !user) return (
+    <div className="flex h-screen w-full items-center justify-center bg-background">
+      <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+    </div>
+  );
 
   const repGroup = user.group;
   const repTransactions = transactions.filter(t => t.group === repGroup);
