@@ -48,6 +48,7 @@ import { db } from "@/lib/firebase";
 import { writeBatch, doc, collection } from "firebase/firestore";
 import { ScrollArea } from "./ui/scroll-area";
 import { Checkbox } from "./ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
 type ProductWithSales = Product & { stockSold?: number };
 type SortKey = keyof ProductWithSales | '';
@@ -108,6 +109,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [selectedRows, setSelectedRows] = React.useState<string[]>([]);
   const [isDeleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
+  const [filterGroup, setFilterGroup] = React.useState('all');
 
 
   React.useEffect(() => {
@@ -125,9 +127,14 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     }
   };
 
-  const sortedProducts = React.useMemo(() => {
-    if (!sortKey) return products;
-    return [...products].sort((a, b) => {
+  const sortedAndFilteredProducts = React.useMemo(() => {
+    const filtered = products.filter(p => {
+        return filterGroup === 'all' || p.group === filterGroup;
+    });
+
+    if (!sortKey) return filtered;
+
+    return [...filtered].sort((a, b) => {
       const aValue = a[sortKey];
       const bValue = b[sortKey];
       if (aValue === undefined || aValue === null) return 1;
@@ -136,7 +143,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
       if (aValue > bValue) return sortDirection === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [products, sortKey, sortDirection]);
+  }, [products, sortKey, sortDirection, filterGroup]);
 
   const handleAddOrEditProduct = async (productFormData: { name: string, group: string, stock: number, price: number }) => {
     setIsSubmitting(true);
@@ -198,7 +205,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     const headers = ['id', 'name', 'group', 'stock', 'stockReceived', 'price'];
     const csvRows = [
         headers.join(','),
-        ...products.map(p => [
+        ...sortedAndFilteredProducts.map(p => [
             p.id, 
             `"${p.name.replace(/"/g, '""')}"`, 
             p.group, 
@@ -218,7 +225,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     link.click();
     document.body.removeChild(link);
     
-    if (products.length > 0) {
+    if (sortedAndFilteredProducts.length > 0) {
         toast({ title: "Export Successful", description: "Inventory CSV file has been downloaded." });
     } else {
         toast({ title: "Template Downloaded", description: "An empty inventory CSV template has been downloaded." });
@@ -338,43 +345,56 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
   };
 
   const handleSelectAll = (checked: boolean) => {
-    setSelectedRows(checked ? sortedProducts.map(p => p.id) : []);
+    setSelectedRows(checked ? sortedAndFilteredProducts.map(p => p.id) : []);
   };
   
   const handleSelectRow = (id: string, checked: boolean) => {
     setSelectedRows(prev => checked ? [...prev, id] : prev.filter(rowId => rowId !== id));
   };
   
-  const isAllSelected = selectedRows.length > 0 && selectedRows.length === sortedProducts.length;
+  const isAllSelected = selectedRows.length > 0 && selectedRows.length === sortedAndFilteredProducts.length;
 
   return (
     <div>
-        <div className="flex justify-end gap-2 mb-4">
-            {selectedRows.length > 0 && (
-                <Button size="sm" variant="destructive" onClick={() => setDeleteConfirmOpen(true)} disabled={isSubmitting}>
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Delete ({selectedRows.length})
-                </Button>
-            )}
-            <Button size="sm" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={isSubmitting}>
-              <Upload className="h-4 w-4 mr-2" /> Import
-            </Button>
-            <Button size="sm" variant="outline" onClick={handleExportClick} disabled={isSubmitting}>
-              <Download className="h-4 w-4 mr-2" /> Export
-            </Button>
-            <Dialog open={isFormOpen} onOpenChange={setFormOpen}>
-                <DialogTrigger asChild>
-                    <Button size="sm" onClick={() => setEditingProduct(null)} disabled={isSubmitting}>
-                        <PlusCircle className="h-4 w-4 mr-2" /> Add Product
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-4">
+            <div className="flex gap-4">
+                <Select value={filterGroup} onValueChange={setFilterGroup}>
+                    <SelectTrigger className="w-[180px]">
+                        <SelectValue placeholder="Filter by group..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">All Groups</SelectItem>
+                        {groups.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+            </div>
+            <div className="flex justify-end gap-2">
+                {selectedRows.length > 0 && (
+                    <Button size="sm" variant="destructive" onClick={() => setDeleteConfirmOpen(true)} disabled={isSubmitting}>
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Delete ({selectedRows.length})
                     </Button>
-                </DialogTrigger>
-                <ProductForm 
-                    product={editingProduct}
-                    onSubmit={handleAddOrEditProduct}
-                    onClose={() => { setFormOpen(false); setEditingProduct(null); }}
-                    isSubmitting={isSubmitting}
-                />
-            </Dialog>
+                )}
+                <Button size="sm" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={isSubmitting}>
+                <Upload className="h-4 w-4 mr-2" /> Import
+                </Button>
+                <Button size="sm" variant="outline" onClick={handleExportClick} disabled={isSubmitting}>
+                <Download className="h-4 w-4 mr-2" /> Export
+                </Button>
+                <Dialog open={isFormOpen} onOpenChange={setFormOpen}>
+                    <DialogTrigger asChild>
+                        <Button size="sm" onClick={() => setEditingProduct(null)} disabled={isSubmitting}>
+                            <PlusCircle className="h-4 w-4 mr-2" /> Add Product
+                        </Button>
+                    </DialogTrigger>
+                    <ProductForm 
+                        product={editingProduct}
+                        onSubmit={handleAddOrEditProduct}
+                        onClose={() => { setFormOpen(false); setEditingProduct(null); }}
+                        isSubmitting={isSubmitting}
+                    />
+                </Dialog>
+            </div>
         </div>
       <input 
         type="file" 
@@ -428,7 +448,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sortedProducts.map((product) => (
+            {sortedAndFilteredProducts.map((product) => (
               <TableRow key={product.id} data-state={selectedRows.includes(product.id) ? "selected" : ""}>
                  <TableCell>
                     <Checkbox
