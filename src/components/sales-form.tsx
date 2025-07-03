@@ -106,13 +106,11 @@ export function SalesForm({ allProducts }: { allProducts: Product[] }) {
                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                   {availableProducts.map(p => (
                       <Card key={p.id} className="flex flex-col">
-                          <CardHeader className="p-3">
-                              <CardTitle className="text-base">{p.name}</CardTitle>
+                          <CardHeader className="p-3 flex-grow">
+                              <CardTitle className="text-base font-semibold leading-tight h-10">{p.name}</CardTitle>
                               <CardDescription>Stock: {p.stock}</CardDescription>
+                              <p className="font-semibold text-lg pt-2">₹{p.price.toFixed(2)}</p>
                           </CardHeader>
-                          <CardContent className="p-3 pt-0 flex-grow">
-                              <p className="font-semibold text-lg">₹{p.price.toFixed(2)}</p>
-                          </CardContent>
                           <CardFooter className="p-3 pt-0">
                               <Button 
                                   className="w-full"
@@ -199,7 +197,7 @@ export function SalesForm({ allProducts }: { allProducts: Product[] }) {
           <div className="flex justify-center p-4">
             <Image src="https://placehold.co/300x300.png" alt="QR Code" width={300} height={300} data-ai-hint="qr code"/>
           </div>
-          <Button onClick={handleQrPaymentSuccess}>Mark as Paid</Button>
+          <Button onClick={handleQrPaymentSuccess} className="w-full">Process Sale</Button>
         </DialogContent>
       </Dialog>
     </>
