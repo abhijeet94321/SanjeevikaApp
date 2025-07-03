@@ -13,7 +13,7 @@ import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Calendar as CalendarIcon, Trash2, Download } from 'lucide-react';
 import Image from 'next/image';
-import { getProducts, addTransaction } from '@/lib/db';
+import { listenToProducts, addTransaction } from '@/lib/db';
 import { ScrollArea } from './ui/scroll-area';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Calendar } from './ui/calendar';
@@ -38,22 +38,15 @@ export function SalesForm() {
   const [isQrOpen, setQrOpen] = React.useState(false);
   const [onlinePaymentSuccess, setOnlinePaymentSuccess] = React.useState(false);
   const [isProcessing, setIsProcessing] = React.useState(false);
-
-  const fetchProducts = async () => {
-    setLoadingProducts(true);
-    try {
-      const productsData = await getProducts();
-      setProducts(productsData);
-    } catch (error) {
-      console.error("Failed to fetch products:", error);
-      toast({ variant: 'destructive', title: "Error", description: "Could not fetch products." });
-    } finally {
-      setLoadingProducts(false);
-    }
-  };
   
   React.useEffect(() => {
-    fetchProducts();
+    setLoadingProducts(true);
+    const unsubscribe = listenToProducts((productsData) => {
+        setProducts(productsData);
+        setLoadingProducts(false);
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const availableProducts = user ? products.filter(p => p.group === user.group) : [];
@@ -115,7 +108,7 @@ export function SalesForm() {
         setCart([]);
         setBuyerName('');
         setSaleDate(new Date());
-        await fetchProducts();
+        // No need to refetch products, the listener will do it automatically
       } catch (error) {
           console.error("Sale processing failed:", error);
           const errorMessage = error instanceof Error ? error.message : "An unknown error occurred.";
@@ -354,4 +347,5 @@ export function SalesForm() {
     </>
   );
 }
+
 

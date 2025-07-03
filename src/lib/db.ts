@@ -12,7 +12,8 @@ import {
   runTransaction,
   query,
   orderBy,
-  writeBatch
+  writeBatch,
+  onSnapshot
 } from 'firebase/firestore';
 
 const PRODUCTS_COLLECTION = 'products';
@@ -89,7 +90,7 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
   if (transactionData.buyerName) {
     transactionPayload.buyerName = transactionData.buyerName;
   } else {
-    delete transactionPayload.buyerName;
+    delete (transactionPayload as Partial<Transaction>).buyerName;
   }
   
   await runTransaction(db, async (transaction) => {
@@ -169,4 +170,36 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
             firestoreTransaction.delete(doc.ref);
         }
     });
+};
+
+// Real-time listener functions
+export const listenToProducts = (callback: (products: Product[]) => void) => {
+  const productsCol = collection(db, PRODUCTS_COLLECTION);
+  const q = query(productsCol, orderBy('name', 'asc'));
+  const unsubscribe = onSnapshot(q, (snapshot) => {
+    const productList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Product));
+    callback(productList);
+  }, (error) => {
+    console.error("Error listening to products:", error);
+  });
+  return unsubscribe;
+};
+
+export const listenToTransactions = (callback: (transactions: Transaction[]) => void) => {
+  const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
+  const q = query(transactionsCol, orderBy('date', 'desc'));
+  const unsubscribe = onSnapshot(q, (snapshot) => {
+    const transactionList = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return { 
+            id: doc.id, 
+            ...data,
+            date: (data.date as Timestamp).toDate().toISOString()
+        } as Transaction
+    });
+    callback(transactionList);
+  }, (error) => {
+    console.error("Error listening to transactions:", error);
+  });
+  return unsubscribe;
 };

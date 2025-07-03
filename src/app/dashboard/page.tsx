@@ -2,7 +2,7 @@
 import React from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { DashboardCard } from "@/components/dashboard-card";
-import { getProducts, getTransactions } from "@/lib/db";
+import { listenToProducts, listenToTransactions } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DollarSign, Wallet, QrCode, TrendingUp } from "lucide-react";
@@ -16,22 +16,26 @@ export default function RepDashboard() {
 
   React.useEffect(() => {
     if (user) {
-      const fetchData = async () => {
-        setLoading(true);
-        try {
-            const [productsData, transactionsData] = await Promise.all([
-                getProducts(),
-                getTransactions()
-            ]);
-            setProducts(productsData);
-            setTransactions(transactionsData);
-        } catch (error) {
-            console.error("Failed to fetch rep dashboard data:", error);
-        } finally {
-            setLoading(false);
-        }
-      }
-      fetchData();
+      setLoading(true);
+      let productsLoaded = false;
+      let transactionsLoaded = false;
+      
+      const unsubProducts = listenToProducts((data) => {
+        setProducts(data);
+        productsLoaded = true;
+        if (transactionsLoaded) setLoading(false);
+      });
+
+      const unsubTransactions = listenToTransactions((data) => {
+        setTransactions(data);
+        transactionsLoaded = true;
+        if (productsLoaded) setLoading(false);
+      });
+      
+      return () => {
+        unsubProducts();
+        unsubTransactions();
+      };
     }
   }, [user]);
 

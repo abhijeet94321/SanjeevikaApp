@@ -1,7 +1,7 @@
 "use client";
 import * as React from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import { getTransactions } from '@/lib/db';
+import { listenToTransactions } from '@/lib/db';
 import type { Transaction } from '@/lib/data';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -22,18 +22,13 @@ export default function TransactionsPage() {
     const { toast } = useToast();
     
     React.useEffect(() => {
-        const fetchData = async () => {
-            setLoading(true);
-            try {
-                const data = await getTransactions();
-                setTransactions(data);
-            } catch (error) {
-                console.error("Failed to fetch transactions:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchData();
+        setLoading(true);
+        const unsubscribe = listenToTransactions((data) => {
+            setTransactions(data);
+            setLoading(false);
+        });
+
+        return () => unsubscribe();
     }, []);
 
     const repTransactions = user ? transactions.filter(t => t.group === user.group) : [];
