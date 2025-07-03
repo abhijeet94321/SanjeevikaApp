@@ -1,51 +1,40 @@
-'use client';
+'use server';
 import { getProducts, getTransactions } from "@/lib/db";
 import { InventoryTable } from "@/components/inventory-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import React from "react";
 import type { Product } from "@/lib/data";
+import { revalidatePath } from "next/cache";
 
 type ProductWithSales = Product & { stockSold?: number };
 
-export default function InventoryPage() {
-  const [productsWithSales, setProductsWithSales] = React.useState<ProductWithSales[]>([]);
-  const [groups, setGroups] = React.useState<string[]>([]);
-  const [loading, setLoading] = React.useState(true);
-
+export default async function InventoryPage() {
+  
   const loadData = async () => {
-    setLoading(true);
     try {
       const products = await getProducts();
       const transactions = await getTransactions();
       
       const uniqueGroups = [...new Set(products.map(p => p.group))].sort();
-      setGroups(uniqueGroups);
 
-      const productsData = products.map(product => {
+      const productsData: ProductWithSales[] = products.map(product => {
         const stockSold = transactions
           .flatMap(t => t.items)
           .filter(item => item.productId === product.id)
           .reduce((sum, item) => sum + item.quantity, 0);
         return { ...product, stockSold };
       });
-      setProductsWithSales(productsData);
+      return { productsWithSales: productsData, groups: uniqueGroups };
     } catch (error) {
       console.error("Failed to load inventory data:", error);
-    } finally {
-      setLoading(false);
+      return { productsWithSales: [], groups: [] };
     }
   };
   
-  React.useEffect(() => {
-    loadData();
-  }, []);
+  const { productsWithSales, groups } = await loadData();
 
-  if (loading) {
-     return (
-      <div className="flex h-screen w-full items-center justify-center bg-background">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-      </div>
-    );
+  async function handleDataChange() {
+    'use server';
+    revalidatePath('/admin/inventory');
   }
 
   return (
@@ -56,7 +45,7 @@ export default function InventoryPage() {
           <CardDescription>Manage your products, view stock levels, and perform actions.</CardDescription>
         </CardHeader>
         <CardContent>
-          <InventoryTable initialProducts={productsWithSales} onDataChange={loadData} groups={groups} />
+          <InventoryTable initialProducts={productsWithSales} onDataChange={handleDataChange} groups={groups} />
         </CardContent>
       </Card>
     </div>

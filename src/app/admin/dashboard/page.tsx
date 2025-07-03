@@ -1,43 +1,20 @@
-'use client';
+'use server';
 import { DashboardCard } from "@/components/dashboard-card";
 import { getProducts, getTransactions } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { DollarSign, Wallet, QrCode, TrendingUp } from "lucide-react";
-import React from "react";
 import type { Product, Transaction } from "@/lib/data";
 
-export default function AdminDashboard() {
-  const [products, setProducts] = React.useState<Product[]>([]);
-  const [transactions, setTransactions] = React.useState<Transaction[]>([]);
-  const [loading, setLoading] = React.useState(true);
-
-  React.useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [productsData, transactionsData] = await Promise.all([
-          getProducts(),
-          getTransactions()
-        ]);
-        setProducts(productsData);
-        setTransactions(transactionsData);
-      } catch (error) {
-        console.error("Failed to fetch dashboard data:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex h-screen w-full items-center justify-center bg-background">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-      </div>
-    );
-  }
+export default async function AdminDashboard() {
+  const [products, transactions] = await Promise.all([
+      getProducts(),
+      getTransactions()
+  ]).catch(error => {
+      console.error("Failed to fetch dashboard data:", error);
+      return [[], []] as [Product[], Transaction[]];
+  });
 
   const totalSales = transactions.reduce((sum, t) => sum + t.total, 0);
   const cashSales = transactions.filter(t => t.paymentMethod === 'Cash').reduce((sum, t) => sum + t.total, 0);
