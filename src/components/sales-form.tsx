@@ -105,7 +105,7 @@ export function SalesForm({ allProducts }: { allProducts: Product[] }) {
             <CardContent className="space-y-4">
                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                   {availableProducts.map(p => (
-                      <Card key={p.id} className="flex flex-col">
+                      <Card key={p.id} className="flex flex-col aspect-square">
                           <CardHeader className="p-3 flex-grow">
                               <CardTitle className="text-sm font-semibold leading-tight min-h-[3rem]">{p.name}</CardTitle>
                               <CardDescription>Stock: {p.stock}</CardDescription>
