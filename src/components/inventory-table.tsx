@@ -46,6 +46,7 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
   const [sortDirection, setSortDirection] = React.useState<'asc' | 'desc'>('asc');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const { toast } = useToast();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     setProducts(initialProducts);
@@ -105,14 +106,117 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
     }
   };
 
+  const handleExportClick = () => {
+    if (products.length === 0) {
+      toast({
+        title: "No products to export",
+        description: "Your inventory is empty.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const headers = ['id', 'name', 'group', 'stock', 'price'];
+    const csvRows = [
+        headers.join(','),
+        ...products.map(p => [p.id, `"${p.name.replace(/"/g, '""')}"`, p.group, p.stock, p.price].join(','))
+    ];
+    const csvContent = csvRows.join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', 'sanjeevika-inventory.csv');
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast({ title: "Export Successful", description: "Inventory CSV file has been downloaded." });
+  };
+  
+  const handleImportChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const text = e.target?.result as string;
+      if (!text) {
+        toast({ title: "Import Error", description: "The selected file is empty.", variant: 'destructive' });
+        return;
+      }
+      
+      setIsSubmitting(true);
+      try {
+        const lines = text.split('\n').filter(line => line.trim() !== '');
+        const headerLine = lines.shift()?.trim();
+        if (!headerLine) throw new Error("CSV file is empty or has no header.");
+        
+        const headers = headerLine.split(',').map(h => h.trim());
+        const requiredHeaders = ['name', 'group', 'stock', 'price'];
+        if (!requiredHeaders.every(h => headers.includes(h))) {
+            throw new Error("CSV file is missing required headers: name, group, stock, price.");
+        }
+
+        const importPromises = lines.map(async (line, index) => {
+          try {
+            const values = line.trim().split(',');
+            const productData: any = {};
+            headers.forEach((header, i) => {
+              productData[header] = values[i]?.trim().replace(/^"|"$/g, '').replace(/""/g, '"');
+            });
+            
+            const product: Partial<Product> = {
+              id: productData.id || undefined,
+              name: productData.name,
+              group: productData.group,
+              stock: parseInt(productData.stock, 10),
+              price: parseFloat(productData.price),
+            };
+
+            if (!product.name || !product.group || isNaN(product.stock!) || isNaN(product.price!)) {
+              throw new Error(`Row ${index + 2}: Invalid or incomplete product data.`);
+            }
+
+            if (product.id) {
+              await updateProduct(product as Product);
+            } else {
+              const { id, ...newProductData } = product;
+              await addProduct(newProductData as Omit<Product, 'id'>);
+            }
+          } catch(err: any) {
+            console.error(`Skipping import for line: "${line}". Error: ${err.message}`);
+            throw new Error(`Error on row ${index + 2}: ${err.message}`);
+          }
+        });
+
+        await Promise.all(importPromises);
+        toast({ title: "Import Successful", description: "Inventory has been updated from the CSV file." });
+        await onDataChange();
+
+      } catch (error: any) {
+        toast({ title: "Import Failed", description: error.message || "An error occurred during import.", variant: 'destructive' });
+      } finally {
+        setIsSubmitting(false);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+        }
+      }
+    };
+    reader.readAsText(file);
+  };
+
   return (
     <div>
         <div className="flex justify-end gap-2 mb-4">
-            <Button size="sm" variant="outline"><Upload className="h-4 w-4 mr-2" /> Import</Button>
-            <Button size="sm" variant="outline"><Download className="h-4 w-4 mr-2" /> Export</Button>
+            <Button size="sm" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={isSubmitting}>
+              <Upload className="h-4 w-4 mr-2" /> Import
+            </Button>
+            <Button size="sm" variant="outline" onClick={handleExportClick} disabled={isSubmitting}>
+              <Download className="h-4 w-4 mr-2" /> Export
+            </Button>
             <Dialog open={isFormOpen} onOpenChange={setFormOpen}>
                 <DialogTrigger asChild>
-                    <Button size="sm" onClick={() => setEditingProduct(null)}>
+                    <Button size="sm" onClick={() => setEditingProduct(null)} disabled={isSubmitting}>
                         <PlusCircle className="h-4 w-4 mr-2" /> Add Product
                     </Button>
                 </DialogTrigger>
@@ -124,6 +228,13 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
                 />
             </Dialog>
         </div>
+      <input 
+        type="file" 
+        ref={fileInputRef} 
+        onChange={handleImportChange} 
+        className="hidden" 
+        accept=".csv,text/csv"
+      />
       <div className="rounded-md border">
         <Table>
           <TableHeader>
