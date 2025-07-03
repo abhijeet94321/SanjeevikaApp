@@ -39,28 +39,28 @@ export function RepLayout({ children }: { children: React.ReactNode }) {
             </SidebarHeader>
             <SidebarMenu className="p-2">
               <SidebarMenuItem>
-                <Link href="/dashboard" passHref>
-                  <SidebarMenuButton asChild isActive={pathname === '/dashboard'} tooltip="Dashboard">
+                <SidebarMenuButton asChild isActive={pathname === '/dashboard'} tooltip="Dashboard">
+                  <Link href="/dashboard">
                     <Home />
                     <span>Dashboard</span>
-                  </SidebarMenuButton>
-                </Link>
+                  </Link>
+                </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <Link href="/sales" passHref>
-                  <SidebarMenuButton asChild isActive={pathname === '/sales'} tooltip="New Sale">
+                <SidebarMenuButton asChild isActive={pathname === '/sales'} tooltip="New Sale">
+                  <Link href="/sales">
                     <ShoppingCart />
                     <span>New Sale</span>
-                  </SidebarMenuButton>
-                </Link>
+                  </Link>
+                </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <Link href="/transactions" passHref>
-                  <SidebarMenuButton asChild isActive={pathname === '/transactions'} tooltip="Transactions">
+                <SidebarMenuButton asChild isActive={pathname === '/transactions'} tooltip="Transactions">
+                  <Link href="/transactions">
                     <ListCollapse />
                     <span>Transactions</span>
-                  </SidebarMenuButton>
-                </Link>
+                  </Link>
+                </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
           </SidebarContent>

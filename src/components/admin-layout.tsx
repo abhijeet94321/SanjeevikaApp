@@ -43,28 +43,28 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
             </SidebarHeader>
             <SidebarMenu className="p-2">
               <SidebarMenuItem>
-                <Link href="/admin/dashboard" passHref>
-                  <SidebarMenuButton asChild isActive={pathname === '/admin/dashboard'} tooltip="Dashboard">
+                <SidebarMenuButton asChild isActive={pathname === '/admin/dashboard'} tooltip="Dashboard">
+                  <Link href="/admin/dashboard">
                     <Home />
                     <span>Dashboard</span>
-                  </SidebarMenuButton>
-                </Link>
+                  </Link>
+                </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <Link href="/admin/inventory" passHref>
-                  <SidebarMenuButton asChild isActive={pathname === '/admin/inventory'} tooltip="Inventory">
+                <SidebarMenuButton asChild isActive={pathname === '/admin/inventory'} tooltip="Inventory">
+                  <Link href="/admin/inventory">
                     <Package />
                     <span>Inventory</span>
-                  </SidebarMenuButton>
-                </Link>
+                  </Link>
+                </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <Link href="/admin/reports" passHref>
-                  <SidebarMenuButton asChild isActive={pathname === '/admin/reports'} tooltip="AI Reports">
+                <SidebarMenuButton asChild isActive={pathname === '/admin/reports'} tooltip="AI Reports">
+                  <Link href="/admin/reports">
                     <Bot />
                     <span>AI Reports</span>
-                  </SidebarMenuButton>
-                </Link>
+                  </Link>
+                </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
           </SidebarContent>
