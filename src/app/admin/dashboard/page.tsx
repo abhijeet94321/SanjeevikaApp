@@ -3,40 +3,49 @@ import { products, transactions } from "@/lib/data";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { DollarSign, Package, Users, Activity } from "lucide-react";
+import { DollarSign, Package, Users, Activity, Wallet, QrCode, TrendingUp } from "lucide-react";
 
 export default function AdminDashboard() {
   const totalSales = transactions.reduce((sum, t) => sum + t.total, 0);
-  const totalProducts = products.length;
-  const groups = new Set(products.map(p => p.group));
-  const lowStockItems = products.filter(p => p.stock < 10).length;
+  const cashSales = transactions.filter(t => t.paymentMethod === 'Cash').reduce((sum, t) => sum + t.total, 0);
+  const onlineSales = transactions.filter(t => t.paymentMethod === 'Online').reduce((sum, t) => sum + t.total, 0);
+  
+  const productSales = transactions.flatMap(t => t.items).reduce((acc, item) => {
+    acc[item.productId] = (acc[item.productId] || 0) + item.quantity;
+    return acc;
+  }, {} as Record<string, number>);
+
+  const topSellingProductId = Object.keys(productSales).length > 0 
+    ? Object.keys(productSales).reduce((a, b) => productSales[a] > productSales[b] ? a : b) 
+    : '';
+  const topSellingProduct = products.find(p => p.id === topSellingProductId);
 
   return (
     <div className="space-y-6">
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <DashboardCard 
-          title="Total Revenue" 
-          value={`$${totalSales.toFixed(2)}`} 
+          title="Total Sales" 
+          value={`₹${totalSales.toFixed(2)}`} 
           description="Lifetime sales across all groups"
           Icon={DollarSign} 
         />
         <DashboardCard 
-          title="Total Products" 
-          value={totalProducts} 
-          description="Unique products in inventory"
-          Icon={Package} 
+          title="Cash Sales" 
+          value={`₹${cashSales.toFixed(2)}`} 
+          description="Total sales made via cash"
+          Icon={Wallet} 
         />
         <DashboardCard 
-          title="Active Groups" 
-          value={groups.size}
-          description="Number of sales zones" 
-          Icon={Users} 
+          title="Online Sales" 
+          value={`₹${onlineSales.toFixed(2)}`}
+          description="Total sales made online" 
+          Icon={QrCode} 
         />
         <DashboardCard 
-          title="Low Stock Alerts" 
-          value={lowStockItems}
-          description="Products with less than 10 units" 
-          Icon={Activity} 
+          title="Top Selling Product" 
+          value={topSellingProduct?.name || 'N/A'}
+          description={topSellingProduct ? `Sold ${productSales[topSellingProductId]} units` : 'No sales yet'} 
+          Icon={TrendingUp} 
         />
       </div>
 
@@ -65,7 +74,7 @@ export default function AdminDashboard() {
                   </TableCell>
                   <TableCell>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</TableCell>
                   <TableCell>{t.paymentMethod}</TableCell>
-                  <TableCell className="text-right">${t.total.toFixed(2)}</TableCell>
+                  <TableCell className="text-right">₹{t.total.toFixed(2)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

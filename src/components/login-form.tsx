@@ -29,8 +29,8 @@ export function LoginForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Welcome Back</CardTitle>
-        <CardDescription>Enter your credentials to access your account.</CardDescription>
+        <CardTitle>Welcome to Sanjeevika</CardTitle>
+        <CardDescription>Natural Wellbeing</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -39,7 +39,7 @@ export function LoginForm() {
             <Input
               id="email"
               type="email"
-              placeholder="admin@verdant.com"
+              placeholder="admin@sanjeevika.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required

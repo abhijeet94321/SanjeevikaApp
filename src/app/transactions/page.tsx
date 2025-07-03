@@ -78,7 +78,7 @@ export default function TransactionsPage() {
                                     <TableCell>
                                         <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
                                     </TableCell>
-                                    <TableCell className="text-right font-medium">${t.total.toFixed(2)}</TableCell>
+                                    <TableCell className="text-right font-medium">₹{t.total.toFixed(2)}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>

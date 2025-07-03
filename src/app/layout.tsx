@@ -4,8 +4,8 @@ import { AuthProvider } from '@/components/auth-provider';
 import { Toaster } from "@/components/ui/toaster"
 
 export const metadata: Metadata = {
-  title: 'Verdant Sales',
-  description: 'Ayurvedic Sales Management',
+  title: 'Sanjeevika',
+  description: 'Natural Wellbeing',
 };
 
 export default function RootLayout({

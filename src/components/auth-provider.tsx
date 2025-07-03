@@ -20,8 +20,8 @@ type AuthContextType = {
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const MOCK_USERS = {
-  'admin@verdant.com': { name: 'Admin User', role: 'admin' as const },
-  'rep@verdant.com': { name: 'Sales Rep', role: 'representative' as const, group: 'North Zone' },
+  'admin@sanjeevika.com': { name: 'Admin User', role: 'admin' as const },
+  'rep@sanjeevika.com': { name: 'Sales Rep', role: 'representative' as const, group: 'North Zone' },
 };
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
@@ -32,13 +32,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     try {
-      const storedUser = localStorage.getItem('verdant-user');
+      const storedUser = localStorage.getItem('sanjeevika-user');
       if (storedUser) {
         setUser(JSON.parse(storedUser));
       }
     } catch (error) {
       console.error("Failed to parse user from localStorage", error);
-      localStorage.removeItem('verdant-user');
+      localStorage.removeItem('sanjeevika-user');
     } finally {
       setLoading(false);
     }
@@ -50,7 +50,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (mockUserData && pass === 'password') {
       const userData: User = { ...mockUserData, email };
       setUser(userData);
-      localStorage.setItem('verdant-user', JSON.stringify(userData));
+      localStorage.setItem('sanjeevika-user', JSON.stringify(userData));
       setLoading(false);
       if (userData.role === 'admin') {
         router.push('/admin/dashboard');
@@ -65,7 +65,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = () => {
     setUser(null);
-    localStorage.removeItem('verdant-user');
+    localStorage.removeItem('sanjeevika-user');
     router.push('/login');
   };
 

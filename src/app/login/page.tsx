@@ -10,7 +10,7 @@ export default function LoginPage() {
         </div>
         <LoginForm />
         <p className="mt-4 text-center text-sm text-muted-foreground">
-            Hint: Use admin@verdant.com or rep@verdant.com with password 'password'.
+            Hint: Use admin@sanjeevika.com or rep@sanjeevika.com with password 'password'.
         </p>
       </div>
     </div>

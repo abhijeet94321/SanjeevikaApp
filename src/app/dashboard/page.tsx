@@ -4,7 +4,7 @@ import { DashboardCard } from "@/components/dashboard-card";
 import { products, transactions } from "@/lib/data";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { DollarSign, Package, Activity, ShoppingCart } from "lucide-react";
+import { DollarSign, Wallet, QrCode, TrendingUp } from "lucide-react";
 
 export default function RepDashboard() {
   const { user } = useAuth();
@@ -16,35 +16,45 @@ export default function RepDashboard() {
   const repProducts = products.filter(p => p.group === repGroup);
 
   const totalSales = repTransactions.reduce((sum, t) => sum + t.total, 0);
-  const totalProductsInGroup = repProducts.length;
-  const lowStockItems = repProducts.filter(p => p.stock < 10).length;
+  const cashSales = repTransactions.filter(t => t.paymentMethod === 'Cash').reduce((sum, t) => sum + t.total, 0);
+  const onlineSales = repTransactions.filter(t => t.paymentMethod === 'Online').reduce((sum, t) => sum + t.total, 0);
+  
+  const productSales = repTransactions.flatMap(t => t.items).reduce((acc, item) => {
+    acc[item.productId] = (acc[item.productId] || 0) + item.quantity;
+    return acc;
+  }, {} as Record<string, number>);
+
+  const topSellingProductId = Object.keys(productSales).length > 0 
+    ? Object.keys(productSales).reduce((a, b) => productSales[a] > productSales[b] ? a : b)
+    : '';
+  const topSellingProduct = repProducts.find(p => p.id === topSellingProductId);
 
   return (
     <div className="space-y-6">
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <DashboardCard 
-          title="Your Sales" 
-          value={`$${totalSales.toFixed(2)}`} 
-          description="Total sales you've made"
+          title="Total Sales" 
+          value={`₹${totalSales.toFixed(2)}`} 
+          description="Your total sales"
           Icon={DollarSign} 
         />
         <DashboardCard 
-          title="Your Products" 
-          value={totalProductsInGroup} 
-          description="Products available in your group"
-          Icon={Package} 
+          title="Cash Sales" 
+          value={`₹${cashSales.toFixed(2)}`} 
+          description="Your total cash sales"
+          Icon={Wallet} 
         />
         <DashboardCard 
-          title="Total Transactions" 
-          value={repTransactions.length}
-          description="Number of sales logged" 
-          Icon={ShoppingCart} 
+          title="Online Sales" 
+          value={`₹${onlineSales.toFixed(2)}`} 
+          description="Your total online sales" 
+          Icon={QrCode} 
         />
         <DashboardCard 
-          title="Low Stock Alerts" 
-          value={lowStockItems}
-          description="Products in your group with <10 units" 
-          Icon={Activity} 
+          title="Top Selling Product" 
+          value={topSellingProduct?.name || 'N/A'}
+          description={topSellingProduct ? `Sold ${productSales[topSellingProductId] || 0} units` : 'No sales yet'}
+          Icon={TrendingUp} 
         />
       </div>
 
@@ -69,7 +79,7 @@ export default function RepDashboard() {
                   <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
                   <TableCell>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</TableCell>
                   <TableCell>{t.paymentMethod}</TableCell>
-                  <TableCell className="text-right">${t.total.toFixed(2)}</TableCell>
+                  <TableCell className="text-right">₹{t.total.toFixed(2)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

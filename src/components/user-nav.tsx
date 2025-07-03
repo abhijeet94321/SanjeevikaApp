@@ -21,6 +21,18 @@ export function UserNav() {
   }
 
   const getInitials = (name: string) => {
+    if (user.role === 'admin') {
+      return 'A';
+    }
+    if (user.role === 'representative' && user.group) {
+        const groupMap: { [key: string]: string } = {
+            'North Zone': 'G1',
+            'South Zone': 'G2',
+            'East Zone': 'G3',
+            'West Zone': 'G4',
+        };
+        return groupMap[user.group] || user.group.substring(0,2).toUpperCase();
+    }
     const names = name.split(' ');
     if (names.length > 1) {
       return `${names[0][0]}${names[names.length - 1][0]}`;
