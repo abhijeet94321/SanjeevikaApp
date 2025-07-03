@@ -1,4 +1,3 @@
-'use client';
 
 import type { Product, Transaction } from './data';
 import { db } from './firebase';
