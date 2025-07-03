@@ -219,7 +219,10 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.setAttribute('href', url);
-    link.setAttribute('download', 'sanjeevika-inventory.csv');
+    const filename = filterGroup === 'all'
+        ? 'sanjeevika-inventory.csv'
+        : `sanjeevika-inventory-${filterGroup.toLowerCase().replace(/\s+/g, '-')}.csv`;
+    link.setAttribute('download', filename);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();
