@@ -174,14 +174,17 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
 
         const importPromises = lines.map(async (line, index) => {
           try {
-            const values = line.match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g)?.map(v => v.replace(/^"|"$/g, '').replace(/""/g, '"')) || [];
+            // This regex splits by comma, but ignores commas inside double quotes.
+            const values = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/)
+              .map(v => v.trim().replace(/^"|"$/g, '').replace(/""/g, '"'));
+
             const rowData: any = {};
             headers.forEach((header, i) => {
-              rowData[header] = values[i];
+              rowData[header] = values[i] || '';
             });
             
-            const stock = parseInt(rowData.stock, 10);
-            const price = parseFloat(rowData.price);
+            const stock = Number(rowData.stock);
+            const price = Number(rowData.price);
 
             if (!rowData.name || !rowData.group || isNaN(stock) || isNaN(price)) {
               throw new Error(`Row ${index + 2}: Invalid or incomplete product data.`);
