@@ -39,7 +39,7 @@ import { addProduct, deleteProduct, getProducts, getTransactions, updateProduct 
 type ProductWithSales = Product & { stockSold?: number };
 type SortKey = keyof ProductWithSales | '';
 
-export function InventoryTable({ initialProducts, onDataChange }: { initialProducts: ProductWithSales[], onDataChange: () => Promise<void> }) {
+export function InventoryTable({ initialProducts, onDataChange, groups }: { initialProducts: ProductWithSales[], onDataChange: () => Promise<void>, groups: string[] }) {
   const [products, setProducts] = React.useState<ProductWithSales[]>(initialProducts);
   const [isFormOpen, setFormOpen] = React.useState(false);
   const [editingProduct, setEditingProduct] = React.useState<ProductWithSales | null>(null);
@@ -116,6 +116,10 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
         toast({ title: "Error", description: "Could not delete the product.", variant: 'destructive' });
     }
   };
+  
+  const parseCsvValue = (value: string): string => {
+    return value.trim().replace(/^"|"$/g, '').replace(/""/g, '"');
+  };
 
   const handleExportClick = () => {
     const headers = ['id', 'name', 'group', 'stock', 'stockReceived', 'price'];
@@ -159,12 +163,12 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
         const headerLine = lines.shift()?.trim();
         if (!headerLine) throw new Error("CSV file is empty or has no header.");
         
-        const headers = headerLine.split(',').map(h => h.trim());
-        const requiredHeaders = ['name', 'group', 'stock', 'price'];
+        const headers = headerLine.split(',').map(h => parseCsvValue(h.toLowerCase()));
+        const requiredHeaders = ['name', 'group', 'price'];
         if (!requiredHeaders.every(h => headers.includes(h))) {
-            throw new Error("CSV file is missing required headers: name, group, stock, price.");
+            throw new Error("CSV file is missing required headers: name, group, price.");
         }
-
+        
         const [existingProducts, transactions] = await Promise.all([getProducts(), getTransactions()]);
         const existingProductsById = new Map(existingProducts.map(p => [p.id, p]));
         const productSales = transactions.flatMap(t => t.items).reduce((acc, item) => {
@@ -174,20 +178,19 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
 
         const importPromises = lines.map(async (line, index) => {
           try {
-            // This regex splits by comma, but ignores commas inside double quotes.
-            const values = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/)
-              .map(v => v.trim().replace(/^"|"$/g, '').replace(/""/g, '"'));
+            // Robust CSV line parsing
+            const values = line.match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || [];
 
             const rowData: any = {};
             headers.forEach((header, i) => {
-              rowData[header] = values[i] || '';
+              rowData[header] = values[i] ? parseCsvValue(values[i]) : '';
             });
             
-            const stock = Number(rowData.stock);
+            const stock = Number(rowData.stock || '0');
             const price = Number(rowData.price);
 
-            if (!rowData.name || !rowData.group || isNaN(stock) || isNaN(price)) {
-              throw new Error(`Row ${index + 2}: Invalid or incomplete product data.`);
+            if (!rowData.name || !rowData.group || isNaN(price)) {
+              throw new Error(`Row ${index + 2}: Invalid or incomplete product data. Name, group, and price are required.`);
             }
 
             const existingProduct = rowData.id ? existingProductsById.get(rowData.id) : undefined;
@@ -201,17 +204,18 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
                   group: rowData.group,
                   stock: stock,
                   price: price,
-                  stockReceived: stockReceived,
+                  stockReceived: Number(rowData.stockreceived) || stockReceived,
               };
               await updateProduct(updatedProduct);
             } else {
               const { id, ...newProductData } = rowData;
+              const stockReceived = Number(rowData.stockreceived) || stock;
               const productToAdd: Omit<Product, 'id'> = {
                 name: newProductData.name,
                 group: newProductData.group,
                 stock: stock,
                 price: price,
-                stockReceived: stock,
+                stockReceived: stockReceived,
               }
               await addProduct(productToAdd);
             }
@@ -257,6 +261,7 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
                     onSubmit={handleAddOrEditProduct}
                     onClose={() => { setFormOpen(false); setEditingProduct(null); }}
                     isSubmitting={isSubmitting}
+                    groups={groups}
                 />
             </Dialog>
         </div>
@@ -345,7 +350,7 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
   );
 }
 
-function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean }) {
+function ProductForm({ product, onSubmit, onClose, isSubmitting, groups }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean, groups: string[] }) {
     const [name, setName] = React.useState(product?.name || '');
     const [group, setGroup] = React.useState(product?.group || '');
     const [stock, setStock] = React.useState(product?.stock ?? 0);
@@ -369,6 +374,8 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: Pr
         e.preventDefault();
         onSubmit({ name, group, stock: Number(stock), price: Number(price) });
     };
+    
+    const allGroups = [...new Set([...groups, 'North Zone', 'South Zone', 'East Zone', 'West Zone'])].sort();
 
     return (
         <DialogContent>
@@ -390,10 +397,7 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: Pr
                             <SelectValue placeholder="Select a group" />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="North Zone">North Zone</SelectItem>
-                            <SelectItem value="South Zone">South Zone</SelectItem>
-                            <SelectItem value="East Zone">East Zone</SelectItem>
-                            <SelectItem value="West Zone">West Zone</SelectItem>
+                            {allGroups.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
                         </SelectContent>
                     </Select>
                 </div>

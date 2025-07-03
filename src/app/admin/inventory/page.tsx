@@ -9,6 +9,7 @@ type ProductWithSales = Product & { stockSold?: number };
 
 export default function InventoryPage() {
   const [productsWithSales, setProductsWithSales] = React.useState<ProductWithSales[]>([]);
+  const [groups, setGroups] = React.useState<string[]>([]);
   const [loading, setLoading] = React.useState(true);
 
   const loadData = async () => {
@@ -17,6 +18,9 @@ export default function InventoryPage() {
       const products = await getProducts();
       const transactions = await getTransactions();
       
+      const uniqueGroups = [...new Set(products.map(p => p.group))].sort();
+      setGroups(uniqueGroups);
+
       const productsData = products.map(product => {
         const stockSold = transactions
           .flatMap(t => t.items)
@@ -52,7 +56,7 @@ export default function InventoryPage() {
           <CardDescription>Manage your products, view stock levels, and perform actions.</CardDescription>
         </CardHeader>
         <CardContent>
-          <InventoryTable initialProducts={productsWithSales} onDataChange={loadData} />
+          <InventoryTable initialProducts={productsWithSales} onDataChange={loadData} groups={groups} />
         </CardContent>
       </Card>
     </div>

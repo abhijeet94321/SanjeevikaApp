@@ -6,6 +6,7 @@ import React from "react";
 
 export default function ReportsPage() {
     const [salesData, setSalesData] = React.useState('');
+    const [groups, setGroups] = React.useState<string[]>([]);
     const [loading, setLoading] = React.useState(true);
 
     React.useEffect(() => {
@@ -15,6 +16,12 @@ export default function ReportsPage() {
                 const transactions = await getTransactions();
                 const data = { products, transactions };
                 setSalesData(JSON.stringify(data, null, 2));
+
+                const productGroups = products.map(p => p.group);
+                const transactionGroups = transactions.map(t => t.group);
+                const uniqueGroups = [...new Set([...productGroups, ...transactionGroups])].sort();
+                setGroups(uniqueGroups);
+
             } catch (error) {
                 console.error("Failed to fetch data for reports:", error);
             } finally {
@@ -37,7 +44,7 @@ export default function ReportsPage() {
                             <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
                         </div>
                     ) : (
-                        <ReportGenerator salesData={salesData} />
+                        <ReportGenerator salesData={salesData} groups={groups} />
                     )}
                 </CardContent>
             </Card>

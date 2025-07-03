@@ -10,9 +10,10 @@ import { Label } from './ui/label';
 
 type ReportGeneratorProps = {
   salesData: string;
+  groups: string[];
 };
 
-export function ReportGenerator({ salesData }: ReportGeneratorProps) {
+export function ReportGenerator({ salesData, groups }: ReportGeneratorProps) {
   const [groupName, setGroupName] = useState<string>('');
   const [report, setReport] = useState<string>('');
   const [loading, setLoading] = useState(false);
@@ -47,10 +48,7 @@ export function ReportGenerator({ salesData }: ReportGeneratorProps) {
                     <SelectValue placeholder="Select a group to generate report" />
                 </SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="North Zone">North Zone</SelectItem>
-                    <SelectItem value="South Zone">South Zone</SelectItem>
-                    <SelectItem value="East Zone">East Zone</SelectItem>
-                    <SelectItem value="West Zone">West Zone</SelectItem>
+                    {groups.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
                 </SelectContent>
             </Select>
         </div>
