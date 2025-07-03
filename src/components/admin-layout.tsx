@@ -4,16 +4,58 @@ import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
+import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, useSidebar } from '@/components/ui/sidebar';
 import { Logo } from '@/components/logo';
 import { UserNav } from '@/components/user-nav';
 import { Home, Package, Bot, History } from 'lucide-react';
 import { FirebaseStatus } from './firebase-status';
 
+const AdminNavMenu = () => {
+    const pathname = usePathname();
+    const { setOpenMobile } = useSidebar();
+    const closeSidebar = () => setOpenMobile(false);
+
+    return (
+        <SidebarMenu className="p-2">
+            <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname === '/admin/dashboard'} tooltip="Dashboard">
+                <Link href="/admin/dashboard" onClick={closeSidebar}>
+                <Home />
+                <span>Dashboard</span>
+                </Link>
+            </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname === '/admin/inventory'} tooltip="Inventory">
+                <Link href="/admin/inventory" onClick={closeSidebar}>
+                <Package />
+                <span>Inventory</span>
+                </Link>
+            </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname === '/admin/transactions'} tooltip="Transactions">
+                <Link href="/admin/transactions" onClick={closeSidebar}>
+                <History />
+                <span>Transactions</span>
+                </Link>
+            </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname === '/admin/reports'} tooltip="AI Reports">
+                <Link href="/admin/reports" onClick={closeSidebar}>
+                <Bot />
+                <span>AI Reports</span>
+                </Link>
+            </SidebarMenuButton>
+            </SidebarMenuItem>
+        </SidebarMenu>
+    );
+};
+
 export function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
-  const pathname = usePathname();
 
   React.useEffect(() => {
     if (!loading) {
@@ -43,40 +85,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                 <Logo />
               </div>
             </SidebarHeader>
-            <SidebarMenu className="p-2">
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === '/admin/dashboard'} tooltip="Dashboard">
-                  <Link href="/admin/dashboard">
-                    <Home />
-                    <span>Dashboard</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === '/admin/inventory'} tooltip="Inventory">
-                  <Link href="/admin/inventory">
-                    <Package />
-                    <span>Inventory</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-               <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === '/admin/transactions'} tooltip="Transactions">
-                  <Link href="/admin/transactions">
-                    <History />
-                    <span>Transactions</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === '/admin/reports'} tooltip="AI Reports">
-                  <Link href="/admin/reports">
-                    <Bot />
-                    <span>AI Reports</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
+            <AdminNavMenu />
           </SidebarContent>
         </Sidebar>
         <div className="flex-1 flex flex-col">

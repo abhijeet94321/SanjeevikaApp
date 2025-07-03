@@ -78,7 +78,7 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
     const isAllSelected = selectedRows.length > 0 && selectedRows.length === filteredTransactions.length;
 
     return (
-        <div>
+        <div className="h-full flex flex-col">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-4">
                  <div className="flex flex-col sm:flex-row gap-4">
                     <Input 
@@ -104,7 +104,7 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                     </Button>
                 )}
             </div>
-            <div className="h-[calc(100vh-24rem)] rounded-md border">
+            <div className="relative flex-1 overflow-auto rounded-md border">
                 <Table>
                     <TableHeader className="sticky top-0 z-10 bg-card">
                         <TableRow>

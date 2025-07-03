@@ -1,18 +1,53 @@
+
 "use client";
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
+import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, useSidebar } from '@/components/ui/sidebar';
 import { Logo } from '@/components/logo';
 import { UserNav } from '@/components/user-nav';
 import { Home, ShoppingCart, ListCollapse } from 'lucide-react';
 import { FirebaseStatus } from './firebase-status';
 
+const RepNavMenu = () => {
+    const pathname = usePathname();
+    const { setOpenMobile } = useSidebar();
+    const closeSidebar = () => setOpenMobile(false);
+
+    return (
+        <SidebarMenu className="p-2">
+            <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname === '/dashboard'} tooltip="Dashboard">
+                <Link href="/dashboard" onClick={closeSidebar}>
+                <Home />
+                <span>Dashboard</span>
+                </Link>
+            </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname === '/sales'} tooltip="New Sale">
+                <Link href="/sales" onClick={closeSidebar}>
+                <ShoppingCart />
+                <span>New Sale</span>
+                </Link>
+            </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname === '/transactions'} tooltip="Transactions">
+                <Link href="/transactions" onClick={closeSidebar}>
+                <ListCollapse />
+                <span>Transactions</span>
+                </Link>
+            </SidebarMenuButton>
+            </SidebarMenuItem>
+        </SidebarMenu>
+    );
+};
+
 export function RepLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
-  const pathname = usePathname();
 
   React.useEffect(() => {
     if (!loading && !user) {
@@ -38,32 +73,7 @@ export function RepLayout({ children }: { children: React.ReactNode }) {
                 <Logo />
               </div>
             </SidebarHeader>
-            <SidebarMenu className="p-2">
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === '/dashboard'} tooltip="Dashboard">
-                  <Link href="/dashboard">
-                    <Home />
-                    <span>Dashboard</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === '/sales'} tooltip="New Sale">
-                  <Link href="/sales">
-                    <ShoppingCart />
-                    <span>New Sale</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === '/transactions'} tooltip="Transactions">
-                  <Link href="/transactions">
-                    <ListCollapse />
-                    <span>Transactions</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
+            <RepNavMenu />
           </SidebarContent>
         </Sidebar>
         <div className="flex-1 flex flex-col">

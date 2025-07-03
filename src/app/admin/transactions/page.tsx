@@ -16,12 +16,12 @@ export default async function AdminTransactionsPage() {
   }
 
   return (
-    <Card>
+    <Card className="h-full flex flex-col">
       <CardHeader>
         <CardTitle>All Transactions</CardTitle>
         <CardDescription>View and manage all sales across all groups. Deleting transactions will restore product stock.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex-1 min-h-0">
         <AdminTransactionList initialTransactions={transactions} onDataChange={handleDataChange} />
       </CardContent>
     </Card>
