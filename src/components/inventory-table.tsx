@@ -125,7 +125,14 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     const headers = ['id', 'name', 'group', 'stock', 'stockReceived', 'price'];
     const csvRows = [
         headers.join(','),
-        ...products.map(p => [p.id, `"${p.name.replace(/"/g, '""')}"`, p.group, p.stock, p.stockReceived, p.price].join(','))
+        ...products.map(p => [
+            p.id, 
+            `"${p.name.replace(/"/g, '""')}"`, 
+            p.group, 
+            p.stock, 
+            p.stockReceived, 
+            p.price
+        ].join(','))
     ];
     const csvContent = csvRows.join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -159,15 +166,11 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
       
       setIsSubmitting(true);
       try {
-        const lines = text.split('\n').filter(line => line.trim() !== '');
+        const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
         const headerLine = lines.shift()?.trim();
         if (!headerLine) throw new Error("CSV file is empty or has no header.");
         
         const headers = headerLine.split(',').map(h => parseCsvValue(h.toLowerCase()));
-        const requiredHeaders = ['name', 'group', 'price'];
-        if (!requiredHeaders.every(h => headers.includes(h))) {
-            throw new Error("CSV file is missing required headers: name, group, price.");
-        }
         
         const [existingProducts, transactions] = await Promise.all([getProducts(), getTransactions()]);
         const existingProductsById = new Map(existingProducts.map(p => [p.id, p]));
@@ -176,57 +179,71 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             return acc;
         }, {} as Record<string, number>);
 
-        const importPromises = lines.map(async (line, index) => {
-          try {
-            // Robust CSV line parsing
-            const values = line.match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || [];
-
+        const importPromises = lines.map((line, index) => {
+          return (async () => {
+            const values = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
             const rowData: any = {};
             headers.forEach((header, i) => {
               rowData[header] = values[i] ? parseCsvValue(values[i]) : '';
             });
             
+            const price = Number(rowData.price || '0');
             const stock = Number(rowData.stock || '0');
-            const price = Number(rowData.price);
 
             if (!rowData.name || !rowData.group || isNaN(price)) {
-              throw new Error(`Row ${index + 2}: Invalid or incomplete product data. Name, group, and price are required.`);
+              throw new Error(`Row ${index + 2}: Missing required fields (name, group, price).`);
             }
 
             const existingProduct = rowData.id ? existingProductsById.get(rowData.id) : undefined;
             
             if (existingProduct) {
               const stockSold = productSales[existingProduct.id] || 0;
-              const stockReceived = stock + stockSold;
+              const stockReceived = Number(rowData.stockreceived) || (stock + stockSold);
               const updatedProduct: Product = { 
                   ...existingProduct,
                   name: rowData.name,
                   group: rowData.group,
-                  stock: stock,
                   price: price,
-                  stockReceived: Number(rowData.stockreceived) || stockReceived,
+                  stock: stock,
+                  stockReceived: stockReceived,
               };
               await updateProduct(updatedProduct);
             } else {
-              const { id, ...newProductData } = rowData;
               const stockReceived = Number(rowData.stockreceived) || stock;
+              const { id, ...newProductData } = rowData;
               const productToAdd: Omit<Product, 'id'> = {
                 name: newProductData.name,
                 group: newProductData.group,
-                stock: stock,
                 price: price,
+                stock: stock,
                 stockReceived: stockReceived,
-              }
+              };
               await addProduct(productToAdd);
             }
-          } catch(err: any) {
-            console.error(`Skipping import for line: "${line}". Error: ${err.message}`);
-            throw new Error(`Error on row ${index + 2}: ${err.message}`);
+          })();
+        });
+
+        const results = await Promise.allSettled(importPromises);
+        
+        const fulfilledCount = results.filter(r => r.status === 'fulfilled').length;
+        const rejectedCount = results.length - fulfilledCount;
+
+        results.forEach(result => {
+          if (result.status === 'rejected') {
+            console.error("Import error:", result.reason?.message);
           }
         });
 
-        await Promise.all(importPromises);
-        toast({ title: "Import Successful", description: "Inventory has been updated from the CSV file." });
+        if (rejectedCount > 0) {
+           toast({
+                variant: "destructive",
+                title: "Partial Import",
+                description: `${fulfilledCount} products imported successfully, ${rejectedCount} failed. Check console for errors.`,
+            });
+        } else {
+            toast({ title: "Import Successful", description: `${fulfilledCount} products have been imported.` });
+        }
+        
         await onDataChange();
 
       } catch (error: any) {
@@ -421,3 +438,5 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting, groups }: { pro
         </DialogContent>
     );
 }
+
+    
