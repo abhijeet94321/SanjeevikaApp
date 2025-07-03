@@ -21,7 +21,10 @@ export const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 const MOCK_USERS = {
   'admin@sanjeevika.com': { name: 'Admin User', role: 'admin' as const },
-  'rep@sanjeevika.com': { name: 'Sales Rep', role: 'representative' as const, group: 'North Zone' },
+  'rep-north@sanjeevika.com': { name: 'North Rep', role: 'representative' as const, group: 'North Zone' },
+  'rep-south@sanjeevika.com': { name: 'South Rep', role: 'representative' as const, group: 'South Zone' },
+  'rep-east@sanjeevika.com': { name: 'East Rep', role: 'representative' as const, group: 'East Zone' },
+  'rep-west@sanjeevika.com': { name: 'West Rep', role: 'representative' as const, group: 'West Zone' },
 };
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
