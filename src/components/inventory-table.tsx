@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +19,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ArrowUpDown, Download, Upload } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ArrowUpDown, Download, Upload, Trash2 } from "lucide-react";
 import { StockIndicator } from "./stock-indicator";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -31,12 +31,23 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addProduct, deleteProduct, getProducts, getTransactions, updateProduct } from "@/lib/db";
+import { addProduct, deleteProduct, getProducts, getTransactions, updateProduct, deleteMultipleProducts } from "@/lib/db";
 import { db } from "@/lib/firebase";
 import { writeBatch, doc, collection } from "firebase/firestore";
 import { ScrollArea } from "./ui/scroll-area";
+import { Checkbox } from "./ui/checkbox";
 
 type ProductWithSales = Product & { stockSold?: number };
 type SortKey = keyof ProductWithSales | '';
@@ -90,14 +101,18 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
   const [products, setProducts] = React.useState<ProductWithSales[]>(initialProducts);
   const [isFormOpen, setFormOpen] = React.useState(false);
   const [editingProduct, setEditingProduct] = React.useState<ProductWithSales | null>(null);
-  const [sortKey, setSortKey] = React.useState<SortKey>('');
+  const [sortKey, setSortKey] = React.useState<SortKey>('name');
   const [sortDirection, setSortDirection] = React.useState<'asc' | 'desc'>('asc');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const { toast } = useToast();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [selectedRows, setSelectedRows] = React.useState<string[]>([]);
+  const [isDeleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
+
 
   React.useEffect(() => {
     setProducts(initialProducts);
+    setSelectedRows([]);
   }, [initialProducts]);
 
 
@@ -161,6 +176,21 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         await onDataChange();
     } catch (error) {
         toast({ title: "Error", description: "Could not delete the product.", variant: 'destructive' });
+    }
+  };
+
+  const handleDeleteSelectedProducts = async () => {
+    setIsSubmitting(true);
+    try {
+        await deleteMultipleProducts(selectedRows);
+        toast({ title: "Products Deleted", description: `${selectedRows.length} products have been removed.`, variant: 'destructive' });
+        setSelectedRows([]);
+        await onDataChange();
+    } catch (error) {
+        toast({ title: "Error", description: "Could not delete the selected products.", variant: 'destructive' });
+    } finally {
+        setIsSubmitting(false);
+        setDeleteConfirmOpen(false);
     }
   };
   
@@ -307,10 +337,25 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     }
   };
 
+  const handleSelectAll = (checked: boolean) => {
+    setSelectedRows(checked ? sortedProducts.map(p => p.id) : []);
+  };
+  
+  const handleSelectRow = (id: string, checked: boolean) => {
+    setSelectedRows(prev => checked ? [...prev, id] : prev.filter(rowId => rowId !== id));
+  };
+  
+  const isAllSelected = selectedRows.length > 0 && selectedRows.length === sortedProducts.length;
 
   return (
     <div>
         <div className="flex justify-end gap-2 mb-4">
+            {selectedRows.length > 0 && (
+                <Button size="sm" variant="destructive" onClick={() => setDeleteConfirmOpen(true)} disabled={isSubmitting}>
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete ({selectedRows.length})
+                </Button>
+            )}
             <Button size="sm" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={isSubmitting}>
               <Upload className="h-4 w-4 mr-2" /> Import
             </Button>
@@ -342,6 +387,13 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         <Table>
           <TableHeader>
             <TableRow className="sticky top-0 bg-card z-10">
+              <TableHead className="w-[50px]">
+                <Checkbox
+                  checked={isAllSelected}
+                  onCheckedChange={handleSelectAll}
+                  aria-label="Select all rows"
+                />
+              </TableHead>
               <TableHead>
                 <Button variant="ghost" onClick={() => handleSort('name')}>
                   Product Name <ArrowUpDown className="ml-2 h-4 w-4" />
@@ -377,7 +429,14 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
           </TableHeader>
           <TableBody>
             {sortedProducts.map((product) => (
-              <TableRow key={product.id}>
+              <TableRow key={product.id} data-state={selectedRows.includes(product.id) ? "selected" : ""}>
+                 <TableCell>
+                    <Checkbox
+                        checked={selectedRows.includes(product.id)}
+                        onCheckedChange={(checked) => handleSelectRow(product.id, !!checked)}
+                        aria-label="Select row"
+                    />
+                </TableCell>
                 <TableCell className="font-medium">{product.name}</TableCell>
                 <TableCell>{product.group}</TableCell>
                 <TableCell>
@@ -412,6 +471,28 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
           </TableBody>
         </Table>
       </ScrollArea>
+      <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    This action cannot be undone. This will permanently delete {selectedRows.length} product(s).
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel disabled={isSubmitting}>Cancel</AlertDialogCancel>
+                <AlertDialogAction 
+                    onClick={handleDeleteSelectedProducts} 
+                    disabled={isSubmitting} 
+                    className={buttonVariants({ variant: "destructive" })}
+                >
+                    {isSubmitting ? (
+                        <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div>
+                    ) : `Delete`}
+                </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+    </AlertDialog>
     </div>
   );
 }

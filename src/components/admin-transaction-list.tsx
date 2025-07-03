@@ -1,0 +1,176 @@
+
+"use client";
+import * as React from 'react';
+import type { Transaction } from '@/lib/data';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
+import { Trash2 } from 'lucide-react';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { useToast } from '@/hooks/use-toast';
+import { Checkbox } from './ui/checkbox';
+import { deleteMultipleTransactions } from '@/lib/db';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+export function AdminTransactionList({ initialTransactions, onDataChange }: { initialTransactions: Transaction[], onDataChange: () => Promise<void> }) {
+    const [transactions, setTransactions] = React.useState<Transaction[]>(initialTransactions);
+    const [loading, setLoading] = React.useState(false);
+    const [filterGroup, setFilterGroup] = React.useState('all');
+    const [filterDate, setFilterDate] = React.useState('');
+    const [selectedRows, setSelectedRows] = React.useState<string[]>([]);
+    const [isDeleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
+    const { toast } = useToast();
+
+    React.useEffect(() => {
+        setTransactions(initialTransactions);
+        setSelectedRows([]);
+    }, [initialTransactions]);
+
+    const uniqueGroups = [...new Set(transactions.map(t => t.group))].sort();
+
+    const filteredTransactions = transactions.filter(t => {
+        const groupMatch = filterGroup === 'all' || t.group === filterGroup;
+        const dateMatch = !filterDate || new Date(t.date).toISOString().startsWith(filterDate);
+        return groupMatch && dateMatch;
+    });
+
+    const handleSelectAll = (checked: boolean) => {
+        setSelectedRows(checked ? filteredTransactions.map(t => t.id) : []);
+    };
+    
+    const handleSelectRow = (id: string, checked: boolean) => {
+        setSelectedRows(prev => checked ? [...prev, id] : prev.filter(rowId => rowId !== id));
+    };
+
+    const handleDeleteSelected = async () => {
+        setLoading(true);
+        try {
+            await deleteMultipleTransactions(selectedRows);
+            toast({ title: "Transactions Deleted", description: `${selectedRows.length} transactions have been removed and stock restored.`, variant: 'destructive' });
+            setSelectedRows([]);
+            await onDataChange();
+        } catch (error) {
+            console.error(error);
+            toast({ title: "Error", description: "Could not delete transactions.", variant: 'destructive' });
+        } finally {
+            setLoading(false);
+            setDeleteConfirmOpen(false);
+        }
+    };
+  
+    const isAllSelected = selectedRows.length > 0 && selectedRows.length === filteredTransactions.length;
+
+    return (
+        <div>
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-4">
+                 <div className="flex gap-4">
+                    <Input 
+                        type="date"
+                        className="w-auto"
+                        value={filterDate}
+                        onChange={e => setFilterDate(e.target.value)}
+                    />
+                    <Select value={filterGroup} onValueChange={setFilterGroup}>
+                        <SelectTrigger className="w-[180px]">
+                            <SelectValue placeholder="Filter by group..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Groups</SelectItem>
+                            {uniqueGroups.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                {selectedRows.length > 0 && (
+                    <Button size="sm" variant="destructive" onClick={() => setDeleteConfirmOpen(true)} disabled={loading}>
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Delete ({selectedRows.length})
+                    </Button>
+                )}
+            </div>
+            <ScrollArea className="h-[calc(100vh-22rem)] rounded-md border">
+                <Table>
+                    <TableHeader>
+                        <TableRow className="sticky top-0 bg-card">
+                            <TableHead className="w-[50px]">
+                               <Checkbox
+                                    checked={isAllSelected}
+                                    onCheckedChange={handleSelectAll}
+                                    aria-label="Select all rows"
+                                />
+                            </TableHead>
+                            <TableHead>Date</TableHead>
+                            <TableHead>Group</TableHead>
+                            <TableHead>Items</TableHead>
+                            <TableHead>Buyer</TableHead>
+                            <TableHead>Payment</TableHead>
+                            <TableHead className="text-right">Total</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {filteredTransactions.map(t => (
+                            <TableRow key={t.id} data-state={selectedRows.includes(t.id) ? "selected" : ""}>
+                                <TableCell>
+                                    <Checkbox
+                                        checked={selectedRows.includes(t.id)}
+                                        onCheckedChange={(checked) => handleSelectRow(t.id, !!checked)}
+                                        aria-label="Select row"
+                                    />
+                                </TableCell>
+                                <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
+                                <TableCell><Badge variant="outline">{t.group}</Badge></TableCell>
+                                <TableCell className="max-w-xs truncate">
+                                    {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
+                                </TableCell>
+                                <TableCell>{t.buyerName || 'N/A'}</TableCell>
+                                <TableCell>
+                                    <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
+                                </TableCell>
+                                <TableCell className="text-right font-medium">₹{t.total.toFixed(2)}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </ScrollArea>
+             <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This action cannot be undone. This will permanently delete {selectedRows.length} transaction(s) and restore the stock for all items involved.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={loading}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction 
+                            onClick={handleDeleteSelected} 
+                            disabled={loading} 
+                            className={buttonVariants({ variant: "destructive" })}
+                        >
+                            {loading ? (
+                                <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div>
+                            ) : `Delete`}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </div>
+    );
+}

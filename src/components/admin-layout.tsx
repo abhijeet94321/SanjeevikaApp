@@ -1,3 +1,4 @@
+
 "use client";
 import * as React from 'react';
 import Link from 'next/link';
@@ -6,7 +7,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
 import { Logo } from '@/components/logo';
 import { UserNav } from '@/components/user-nav';
-import { Home, Package, Bot } from 'lucide-react';
+import { Home, Package, Bot, History } from 'lucide-react';
 import { FirebaseStatus } from './firebase-status';
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -56,6 +57,14 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                   <Link href="/admin/inventory">
                     <Package />
                     <span>Inventory</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+               <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname === '/admin/transactions'} tooltip="Transactions">
+                  <Link href="/admin/transactions">
+                    <History />
+                    <span>Transactions</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

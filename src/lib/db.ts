@@ -11,7 +11,8 @@ import {
   Timestamp,
   runTransaction,
   query,
-  orderBy
+  orderBy,
+  writeBatch
 } from 'firebase/firestore';
 
 const PRODUCTS_COLLECTION = 'products';
@@ -47,6 +48,21 @@ export const deleteProduct = async (productId: string): Promise<void> => {
   await deleteDoc(productDoc);
 };
 
+export const deleteMultipleProducts = async (productIds: string[]): Promise<void> => {
+    if (productIds.length === 0) return;
+  
+    const batchSize = 500;
+    for (let i = 0; i < productIds.length; i += batchSize) {
+        const chunk = productIds.slice(i, i + batchSize);
+        const batch = writeBatch(db);
+        chunk.forEach(id => {
+            const productDoc = doc(db, PRODUCTS_COLLECTION, id);
+            batch.delete(productDoc);
+        });
+        await batch.commit();
+    }
+};
+
 // Transaction functions
 export const getTransactions = async (): Promise<Transaction[]> => {
   const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
@@ -65,11 +81,17 @@ export const getTransactions = async (): Promise<Transaction[]> => {
 export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): Promise<Transaction> => {
   const newTransactionRef = doc(collection(db, TRANSACTIONS_COLLECTION));
   
-  const finalTransactionData = {
+  const transactionPayload: any = {
     ...transactionData,
     date: transactionData.date ? Timestamp.fromDate(new Date(transactionData.date)) : Timestamp.now(),
   };
 
+  if (transactionData.buyerName) {
+    transactionPayload.buyerName = transactionData.buyerName;
+  } else {
+    delete transactionPayload.buyerName;
+  }
+  
   await runTransaction(db, async (transaction) => {
     const productUpdates: { ref: any, newStock: number }[] = [];
     
@@ -98,12 +120,53 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
     }
     
     // 3. Write the new transaction record
-    transaction.set(newTransactionRef, finalTransactionData);
+    transaction.set(newTransactionRef, transactionPayload);
   });
   
   return { 
     id: newTransactionRef.id,
     ...transactionData,
-    date: (finalTransactionData.date as Timestamp).toDate().toISOString()
+    date: (transactionPayload.date as Timestamp).toDate().toISOString()
   };
+};
+
+export const deleteMultipleTransactions = async (transactionIds: string[]): Promise<void> => {
+    if (transactionIds.length === 0) return;
+
+    await runTransaction(db, async (firestoreTransaction) => {
+        const productStockUpdates = new Map<string, number>();
+        const transactionDocRefs = transactionIds.map(id => doc(db, TRANSACTIONS_COLLECTION, id));
+
+        const transactionDocs = await Promise.all(transactionDocRefs.map(ref => firestoreTransaction.get(ref)));
+        const validTransactionDocs = transactionDocs.filter(doc => doc.exists());
+        if (validTransactionDocs.length === 0) return;
+
+        for (const doc of validTransactionDocs) {
+            const transactionData = doc.data() as Omit<Transaction, 'id' | 'date'> & { date: Timestamp };
+            for (const item of transactionData.items) {
+                const currentUpdate = productStockUpdates.get(item.productId) || 0;
+                productStockUpdates.set(item.productId, currentUpdate + item.quantity);
+            }
+        }
+
+        const productIds = Array.from(productStockUpdates.keys());
+        if (productIds.length > 0) {
+            const productRefs = productIds.map(id => doc(db, PRODUCTS_COLLECTION, id));
+            const productDocs = await Promise.all(productRefs.map(ref => firestoreTransaction.get(ref)));
+            const productDataMap = new Map(productDocs.map(doc => [doc.id, doc.data()]));
+
+            for (const [productId, quantityToRestore] of productStockUpdates.entries()) {
+                const productRef = doc(db, PRODUCTS_COLLECTION, productId);
+                const currentData = productDataMap.get(productId);
+                if (currentData) {
+                    const currentStock = currentData.stock;
+                    firestoreTransaction.update(productRef, { stock: currentStock + quantityToRestore });
+                }
+            }
+        }
+
+        for (const doc of validTransactionDocs) {
+            firestoreTransaction.delete(doc.ref);
+        }
+    });
 };
