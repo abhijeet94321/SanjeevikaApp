@@ -10,10 +10,14 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-import { Trash2 } from 'lucide-react';
+import { Calendar as CalendarIcon, Trash2 } from 'lucide-react';
 import Image from 'next/image';
 import { getProducts, addTransaction } from '@/lib/db';
 import { ScrollArea } from './ui/scroll-area';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
+import { Calendar } from './ui/calendar';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
 
 type CartItem = {
   product: Product;
@@ -29,6 +33,7 @@ export function SalesForm() {
   const [cart, setCart] = React.useState<CartItem[]>([]);
   const [buyerName, setBuyerName] = React.useState('');
   const [paymentMethod, setPaymentMethod] = React.useState<'Cash' | 'Online'>('Cash');
+  const [saleDate, setSaleDate] = React.useState<Date>(new Date());
   const [isQrOpen, setQrOpen] = React.useState(false);
   const [onlinePaymentSuccess, setOnlinePaymentSuccess] = React.useState(false);
   const [isProcessing, setIsProcessing] = React.useState(false);
@@ -84,7 +89,8 @@ export function SalesForm() {
   const processSale = async (method: 'Cash' | 'Online') => {
       setIsProcessing(true);
       try {
-        const transactionPayload: Omit<Transaction, 'id' | 'date'> = {
+        const transactionPayload: Omit<Transaction, 'id'> = {
+            date: saleDate.toISOString(),
             items: cart.map(item => ({
                 productId: item.product.id,
                 name: item.product.name,
@@ -98,7 +104,7 @@ export function SalesForm() {
         };
 
         if (buyerName) {
-            transactionPayload.buyerName = buyerName;
+            (transactionPayload as Transaction).buyerName = buyerName;
         }
         
         await addTransaction(transactionPayload);
@@ -107,6 +113,7 @@ export function SalesForm() {
         
         setCart([]);
         setBuyerName('');
+        setSaleDate(new Date());
         await fetchProducts();
       } catch (error) {
           console.error("Sale processing failed:", error);
@@ -232,6 +239,32 @@ export function SalesForm() {
               <CardTitle>Order Summary</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+                <div className="space-y-2">
+                    <Label htmlFor="sale-date">Sale Date</Label>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                        <Button
+                            variant={"outline"}
+                            className={cn(
+                            "w-full justify-start text-left font-normal",
+                            !saleDate && "text-muted-foreground"
+                            )}
+                        >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {saleDate ? format(saleDate, "PPP") : <span>Pick a date</span>}
+                        </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                        <Calendar
+                            mode="single"
+                            selected={saleDate}
+                            onSelect={(date) => date && setSaleDate(date)}
+                            disabled={(date) => date > new Date()}
+                            initialFocus
+                        />
+                        </PopoverContent>
+                    </Popover>
+                </div>
                <div className="space-y-2">
                   <Label htmlFor="buyer-name">Buyer Name (Optional)</Label>
                   <Input id="buyer-name" value={buyerName} onChange={e => setBuyerName(e.target.value)} placeholder="John Doe"/>

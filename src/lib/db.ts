@@ -62,12 +62,12 @@ export const getTransactions = async (): Promise<Transaction[]> => {
   return transactionList;
 };
 
-export const addTransaction = async (transactionData: Omit<Transaction, 'id' | 'date'>): Promise<Transaction> => {
+export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): Promise<Transaction> => {
   const newTransactionRef = doc(collection(db, TRANSACTIONS_COLLECTION));
   
-  const newTransactionData = {
+  const finalTransactionData = {
     ...transactionData,
-    date: Timestamp.now(),
+    date: transactionData.date ? Timestamp.fromDate(new Date(transactionData.date)) : Timestamp.now(),
   };
 
   await runTransaction(db, async (transaction) => {
@@ -98,12 +98,12 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id' | '
     }
     
     // 3. Write the new transaction record
-    transaction.set(newTransactionRef, newTransactionData);
+    transaction.set(newTransactionRef, finalTransactionData);
   });
   
   return { 
     id: newTransactionRef.id,
     ...transactionData,
-    date: (newTransactionData.date as Timestamp).toDate().toISOString()
+    date: (finalTransactionData.date as Timestamp).toDate().toISOString()
   };
 };
