@@ -119,11 +119,6 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     }
   };
   
-  const parseCsvValue = (value: string | undefined): string => {
-    if (value === undefined || value === null) return '';
-    return value.trim().replace(/^"|"$/g, '').replace(/""/g, '"');
-  };
-
   const handleExportClick = () => {
     const headers = ['id', 'name', 'group', 'stock', 'stockReceived', 'price'];
     const csvRows = [
@@ -154,14 +149,49 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         toast({ title: "Template Downloaded", description: "An empty inventory CSV template has been downloaded." });
     }
   };
+
+  const parseCsvRow = (row: string): string[] => {
+    const result: string[] = [];
+    let currentField = '';
+    let inQuotes = false;
+    for (let i = 0; i < row.length; i++) {
+        const char = row[i];
+        if (inQuotes) {
+            if (char === '"') {
+                if (i + 1 < row.length && row[i + 1] === '"') {
+                    // This is an escaped quote
+                    currentField += '"';
+                    i++; // Skip the next quote
+                } else {
+                    inQuotes = false;
+                }
+            } else {
+                currentField += char;
+            }
+        } else {
+            if (char === '"') {
+                inQuotes = true;
+            } else if (char === ',') {
+                result.push(currentField);
+                currentField = '';
+            } else {
+                currentField += char;
+            }
+        }
+    }
+    result.push(currentField);
+    return result;
+  };
   
   const handleImportChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    setIsSubmitting(true);
-
     const reader = new FileReader();
+
+    reader.onloadstart = () => {
+        setIsSubmitting(true);
+    };
 
     reader.onerror = () => {
       setIsSubmitting(false);
@@ -169,19 +199,18 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     };
 
     reader.onload = async (e) => {
-      const text = e.target?.result as string;
-      if (!text) {
-        setIsSubmitting(false);
-        toast({ title: "Import Error", description: "The selected file is empty.", variant: 'destructive' });
-        return;
-      }
-      
       try {
+        const text = e.target?.result as string;
+        if (!text) {
+          toast({ title: "Import Error", description: "The selected file is empty.", variant: 'destructive' });
+          return;
+        }
+        
         const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
         const headerLine = lines.shift()?.trim();
         if (!headerLine) throw new Error("CSV file is empty or has no header.");
         
-        const headers = headerLine.split(',').map(h => parseCsvValue(h).toLowerCase().replace(/\s+/g, ''));
+        const headers = parseCsvRow(headerLine).map(h => h.toLowerCase().replace(/\s+/g, ''));
         
         const [existingProducts, transactions] = await Promise.all([getProducts(), getTransactions()]);
         const existingProductsById = new Map(existingProducts.map(p => [p.id, p]));
@@ -195,15 +224,15 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
 
         lines.forEach((line, index) => {
           try {
-            const values = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+            const values = parseCsvRow(line);
             if (values.length === 0 || values.every(v => v.trim() === '')) return;
-            if (values.length < headers.length) {
-              throw new Error("Row has fewer columns than headers.");
+            if (values.length !== headers.length) {
+              throw new Error(`Row has ${values.length} columns, but header has ${headers.length}.`);
             }
 
             const rowData: any = {};
             headers.forEach((header, i) => {
-              rowData[header] = parseCsvValue(values[i]);
+              rowData[header] = values[i];
             });
             
             const price = Number(rowData.price || '0');
@@ -247,6 +276,10 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
           }
         });
 
+        if (importErrors.length > 0) {
+            console.error("Import errors:", importErrors.join('\n'));
+        }
+
         if (writeOperations.length > 0) {
             const batchSize = 500;
             for (let i = 0; i < writeOperations.length; i += batchSize) {
@@ -267,7 +300,6 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         const errorCount = importErrors.length;
         
         if (errorCount > 0) {
-          console.error("Import errors:", importErrors.join('\n'));
           toast({
                 variant: "destructive",
                 title: "Partial Import Complete",
@@ -275,7 +307,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             });
         } else if (successCount > 0) {
             toast({ title: "Import Successful", description: `${successCount} products have been imported/updated.` });
-        } else if (importErrors.length === 0) {
+        } else {
              toast({ title: "No Changes", description: "The imported file did not contain any new or updated products." });
         }
         
