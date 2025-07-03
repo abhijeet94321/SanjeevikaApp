@@ -15,7 +15,6 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Trash2 } from 'lucide-react';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
 import { Checkbox } from './ui/checkbox';
 import { deleteMultipleTransactions } from '@/lib/db';
@@ -81,15 +80,15 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
     return (
         <div>
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-4">
-                 <div className="flex gap-4">
+                 <div className="flex flex-col sm:flex-row gap-4">
                     <Input 
                         type="date"
-                        className="w-auto"
+                        className="w-full sm:w-auto"
                         value={filterDate}
                         onChange={e => setFilterDate(e.target.value)}
                     />
                     <Select value={filterGroup} onValueChange={setFilterGroup}>
-                        <SelectTrigger className="w-[180px]">
+                        <SelectTrigger className="w-full sm:w-[180px]">
                             <SelectValue placeholder="Filter by group..." />
                         </SelectTrigger>
                         <SelectContent>
@@ -105,10 +104,10 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                     </Button>
                 )}
             </div>
-            <ScrollArea className="h-[calc(100vh-22rem)] rounded-md border">
+            <div className="h-[calc(100vh-24rem)] rounded-md border">
                 <Table>
-                    <TableHeader>
-                        <TableRow className="sticky top-0 bg-card">
+                    <TableHeader className="sticky top-0 z-10 bg-card">
+                        <TableRow>
                             <TableHead className="w-[50px]">
                                <Checkbox
                                     checked={isAllSelected}
@@ -134,21 +133,21 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                                         aria-label="Select row"
                                     />
                                 </TableCell>
-                                <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
+                                <TableCell className="whitespace-nowrap">{new Date(t.date).toLocaleDateString()}</TableCell>
                                 <TableCell><Badge variant="outline">{t.group}</Badge></TableCell>
                                 <TableCell className="max-w-xs truncate">
                                     {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
                                 </TableCell>
-                                <TableCell>{t.buyerName || 'N/A'}</TableCell>
+                                <TableCell className="whitespace-nowrap">{t.buyerName || 'N/A'}</TableCell>
                                 <TableCell>
                                     <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
                                 </TableCell>
-                                <TableCell className="text-right font-medium">₹{t.total.toFixed(2)}</TableCell>
+                                <TableCell className="text-right font-medium whitespace-nowrap">₹{t.total.toFixed(2)}</TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
                 </Table>
-            </ScrollArea>
+            </div>
              <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
