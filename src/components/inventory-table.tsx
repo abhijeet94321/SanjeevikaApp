@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -107,14 +108,6 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
   };
 
   const handleExportClick = () => {
-    if (products.length === 0) {
-      toast({
-        title: "No products to export",
-        description: "Your inventory is empty.",
-        variant: "destructive",
-      });
-      return;
-    }
     const headers = ['id', 'name', 'group', 'stock', 'price'];
     const csvRows = [
         headers.join(','),
@@ -130,7 +123,12 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast({ title: "Export Successful", description: "Inventory CSV file has been downloaded." });
+    
+    if (products.length > 0) {
+        toast({ title: "Export Successful", description: "Inventory CSV file has been downloaded." });
+    } else {
+        toast({ title: "Template Downloaded", description: "An empty inventory CSV template has been downloaded." });
+    }
   };
   
   const handleImportChange = (event: React.ChangeEvent<HTMLInputElement>) => {
