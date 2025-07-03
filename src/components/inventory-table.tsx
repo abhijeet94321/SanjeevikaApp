@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import type { Product, Transaction } from "@/lib/data";
+import type { Product } from "@/lib/data";
 import {
   Table,
   TableBody,
@@ -35,6 +35,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { addProduct, deleteProduct, getProducts, getTransactions, updateProduct } from "@/lib/db";
+import { db } from "@/lib/firebase";
+import { writeBatch, doc, collection } from "firebase/firestore";
 
 type ProductWithSales = Product & { stockSold?: number };
 type SortKey = keyof ProductWithSales | '';
@@ -178,10 +180,16 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             acc[item.productId] = (acc[item.productId] || 0) + item.quantity;
             return acc;
         }, {} as Record<string, number>);
+        
+        const PRODUCTS_COLLECTION = 'products';
+        const writeOperations: { type: 'update' | 'set', ref: any, data: any }[] = [];
+        const importErrors: string[] = [];
 
-        const importPromises = lines.map((line, index) => {
-          return (async () => {
-            const values = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+        lines.forEach((line, index) => {
+          try {
+            const values = line.match(/(".*?"|[^",\r\n]+)(?=\s*,|\s*$)/g) || [];
+            if (values.length === 0 || values.every(v => v.trim() === '')) return;
+
             const rowData: any = {};
             headers.forEach((header, i) => {
               rowData[header] = values[i] ? parseCsvValue(values[i]) : '';
@@ -190,8 +198,11 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             const price = Number(rowData.price || '0');
             const stock = Number(rowData.stock || '0');
 
-            if (!rowData.name || !rowData.group || isNaN(price)) {
-              throw new Error(`Row ${index + 2}: Missing required fields (name, group, price).`);
+            if (!rowData.name || !rowData.group) {
+              throw new Error(`Missing required fields (name, group).`);
+            }
+             if(isNaN(price) || isNaN(stock)) {
+              throw new Error(`Invalid number for price or stock.`);
             }
 
             const existingProduct = rowData.id ? existingProductsById.get(rowData.id) : undefined;
@@ -199,7 +210,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             if (existingProduct) {
               const stockSold = productSales[existingProduct.id] || 0;
               const stockReceived = Number(rowData.stockreceived) || (stock + stockSold);
-              const updatedProduct: Product = { 
+              const { id, ...productData } = { 
                   ...existingProduct,
                   name: rowData.name,
                   group: rowData.group,
@@ -207,7 +218,8 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
                   stock: stock,
                   stockReceived: stockReceived,
               };
-              await updateProduct(updatedProduct);
+              const productRef = doc(db, PRODUCTS_COLLECTION, existingProduct.id);
+              writeOperations.push({ type: 'update', ref: productRef, data: productData });
             } else {
               const stockReceived = Number(rowData.stockreceived) || stock;
               const { id, ...newProductData } = rowData;
@@ -218,36 +230,54 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
                 stock: stock,
                 stockReceived: stockReceived,
               };
-              await addProduct(productToAdd);
+              const newProductRef = doc(collection(db, PRODUCTS_COLLECTION));
+              writeOperations.push({ type: 'set', ref: newProductRef, data: productToAdd });
             }
-          })();
-        });
-
-        const results = await Promise.allSettled(importPromises);
-        
-        const fulfilledCount = results.filter(r => r.status === 'fulfilled').length;
-        const rejectedCount = results.length - fulfilledCount;
-
-        results.forEach(result => {
-          if (result.status === 'rejected') {
-            console.error("Import error:", result.reason?.message);
+          } catch (error: any) {
+             importErrors.push(`Row ${index + 2}: ${error.message}`);
           }
         });
 
-        if (rejectedCount > 0) {
-           toast({
+        if (writeOperations.length > 0) {
+            const batchSize = 500; // Firestore batch limit
+            const batches = [];
+            for (let i = 0; i < writeOperations.length; i += batchSize) {
+                const batch = writeBatch(db);
+                const chunk = writeOperations.slice(i, i + batchSize);
+                chunk.forEach(op => {
+                    if (op.type === 'update') {
+                        batch.update(op.ref, op.data);
+                    } else {
+                        batch.set(op.ref, op.data);
+                    }
+                });
+                batches.push(batch.commit());
+            }
+            await Promise.all(batches);
+        }
+
+        const successCount = writeOperations.length;
+        const errorCount = importErrors.length;
+        
+        if (errorCount > 0) {
+          console.error("Import errors:", importErrors.join('\n'));
+          toast({
                 variant: "destructive",
                 title: "Partial Import",
-                description: `${fulfilledCount} products imported successfully, ${rejectedCount} failed. Check console for errors.`,
+                description: `${successCount} products imported/updated, ${errorCount} failed. Check console for details.`,
             });
-        } else {
-            toast({ title: "Import Successful", description: `${fulfilledCount} products have been imported.` });
+        } else if (successCount > 0) {
+            toast({ title: "Import Successful", description: `${successCount} products have been imported/updated.` });
+        } else if (importErrors.length === 0) {
+             toast({ title: "No Changes", description: "The imported file did not contain any new or updated products." });
         }
         
-        await onDataChange();
+        if (successCount > 0) {
+            await onDataChange();
+        }
 
       } catch (error: any) {
-        toast({ title: "Import Failed", description: error.message || "An error occurred during import.", variant: 'destructive' });
+        toast({ title: "Import Failed", description: error.message || "An unexpected error occurred during import.", variant: 'destructive' });
       } finally {
         setIsSubmitting(false);
         if (fileInputRef.current) {
