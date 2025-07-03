@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Trash2 } from 'lucide-react';
 import Image from 'next/image';
 import { getProducts, addTransaction } from '@/lib/db';
+import { ScrollArea } from './ui/scroll-area';
 
 type CartItem = {
   product: Product;
@@ -154,59 +155,67 @@ export function SalesForm() {
                    <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
                  </div>
                ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                    {availableProducts.map(p => (
-                        <Card key={p.id} className="flex flex-col aspect-square">
-                            <CardHeader className="p-3 flex-grow flex flex-col justify-between">
-                                <div className='min-h-[2.5rem]'>
-                                  <CardTitle className="text-sm font-semibold leading-tight">{p.name}</CardTitle>
-                                </div>
-                                <div>
-                                    <CardDescription>Stock: {p.stock}</CardDescription>
-                                    <p className="font-semibold text-lg pt-1">₹{p.price.toFixed(2)}</p>
-                                </div>
-                            </CardHeader>
-                            <CardFooter className="p-3 pt-0">
-                                <Button 
-                                    className="w-full"
-                                    size="sm"
-                                    onClick={() => addToCart(p.id)}
-                                    disabled={p.stock === 0 || !!cart.find(item => item.product.id === p.id)}
-                                >
-                                    {cart.find(item => item.product.id === p.id) ? 'Added' : 'Add to Cart'}
-                                </Button>
-                            </CardFooter>
-                        </Card>
-                    ))}
-                </div>
+                <ScrollArea className="h-[calc(100vh-28rem)] pr-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                      {availableProducts.map(p => (
+                          <Card key={p.id} className="flex flex-col aspect-square">
+                              <CardHeader className="p-3 flex-grow flex flex-col justify-between">
+                                  <div className='min-h-[2.5rem]'>
+                                    <CardTitle className="text-sm font-semibold leading-tight">{p.name}</CardTitle>
+                                  </div>
+                                  <div>
+                                      <CardDescription>Stock: {p.stock}</CardDescription>
+                                      <p className="font-semibold text-lg pt-1">₹{p.price.toFixed(2)}</p>
+                                  </div>
+                              </CardHeader>
+                              <CardFooter className="p-3 pt-0">
+                                  <Button 
+                                      className="w-full"
+                                      size="sm"
+                                      onClick={() => addToCart(p.id)}
+                                      disabled={p.stock === 0 || !!cart.find(item => item.product.id === p.id)}
+                                  >
+                                      {cart.find(item => item.product.id === p.id) ? 'Added' : 'Add to Cart'}
+                                  </Button>
+                              </CardFooter>
+                          </Card>
+                      ))}
+                  </div>
+                </ScrollArea>
                )}
                
                <div className="space-y-2 pt-4">
                   <Label>Cart</Label>
-                  {cart.length > 0 ? (
-                      cart.map(item => (
-                          <div key={item.product.id} className="flex items-center gap-4 p-2 rounded-lg border">
-                              <div className="flex-1">
-                                  <p className="font-medium">{item.product.name}</p>
-                                  <p className="text-sm text-muted-foreground">₹{item.product.price.toFixed(2)}</p>
+                  <ScrollArea className="h-48 rounded-md border">
+                    {cart.length > 0 ? (
+                        <div className="p-2 space-y-2">
+                          {cart.map(item => (
+                              <div key={item.product.id} className="flex items-center gap-4 p-2 rounded-lg border">
+                                  <div className="flex-1">
+                                      <p className="font-medium">{item.product.name}</p>
+                                      <p className="text-sm text-muted-foreground">₹{item.product.price.toFixed(2)}</p>
+                                  </div>
+                                  <Input 
+                                      type="number" 
+                                      className="w-20"
+                                      value={item.quantity}
+                                      onChange={e => updateQuantity(item.product.id, parseInt(e.target.value))}
+                                      min={1}
+                                      max={item.product.stock}
+                                  />
+                                  <p className="w-24 font-medium text-right">₹{(item.product.price * item.quantity).toFixed(2)}</p>
+                                  <Button variant="ghost" size="icon" onClick={() => removeFromCart(item.product.id)}>
+                                      <Trash2 className="h-4 w-4 text-destructive" />
+                                  </Button>
                               </div>
-                              <Input 
-                                  type="number" 
-                                  className="w-20"
-                                  value={item.quantity}
-                                  onChange={e => updateQuantity(item.product.id, parseInt(e.target.value))}
-                                  min={1}
-                                  max={item.product.stock}
-                              />
-                               <p className="w-24 font-medium text-right">₹{(item.product.price * item.quantity).toFixed(2)}</p>
-                              <Button variant="ghost" size="icon" onClick={() => removeFromCart(item.product.id)}>
-                                  <Trash2 className="h-4 w-4 text-destructive" />
-                              </Button>
-                          </div>
-                      ))
-                  ) : (
-                      <p className="text-center text-muted-foreground py-8">Cart is empty</p>
-                  )}
+                          ))}
+                        </div>
+                    ) : (
+                        <div className="flex h-full items-center justify-center">
+                          <p className="text-center text-muted-foreground">Cart is empty</p>
+                        </div>
+                    )}
+                  </ScrollArea>
                </div>
             </CardContent>
           </Card>

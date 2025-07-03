@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Download } from 'lucide-react';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 export default function TransactionsPage() {
     const { user } = useAuth();
@@ -82,10 +83,10 @@ export default function TransactionsPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div className="rounded-md border">
+                <ScrollArea className="h-[calc(100vh-22rem)] rounded-md border">
                     <Table>
                         <TableHeader>
-                            <TableRow>
+                            <TableRow className="sticky top-0 bg-card">
                                 <TableHead>Date</TableHead>
                                 <TableHead>Items</TableHead>
                                 <TableHead>Buyer</TableHead>
@@ -109,7 +110,7 @@ export default function TransactionsPage() {
                             ))}
                         </TableBody>
                     </Table>
-                </div>
+                </ScrollArea>
             </CardContent>
         </Card>
     );

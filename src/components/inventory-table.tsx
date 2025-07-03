@@ -37,9 +37,55 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { addProduct, deleteProduct, getProducts, getTransactions, updateProduct } from "@/lib/db";
 import { db } from "@/lib/firebase";
 import { writeBatch, doc, collection } from "firebase/firestore";
+import { ScrollArea } from "./ui/scroll-area";
 
 type ProductWithSales = Product & { stockSold?: number };
 type SortKey = keyof ProductWithSales | '';
+
+function robustCsvParse(csvText: string): { headers: string[], data: Record<string, string>[] } {
+    const lines = csvText.trim().split(/\r?\n/);
+    if (lines.length === 0) return { headers: [], data: [] };
+
+    const parseRow = (row: string): string[] => {
+        const result: string[] = [];
+        let currentField = '';
+        let inQuotes = false;
+        for (let i = 0; i < row.length; i++) {
+            const char = row[i];
+            if (char === '"') {
+                if (inQuotes && i + 1 < row.length && row[i+1] === '"') {
+                    currentField += '"';
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (char === ',' && !inQuotes) {
+                result.push(currentField);
+                currentField = '';
+            } else {
+                currentField += char;
+            }
+        }
+        result.push(currentField);
+        return result;
+    };
+    
+    const rawHeaders = parseRow(lines.shift() || '');
+    const headers = rawHeaders.map(h => h.toLowerCase().replace(/\s+/g, ''));
+    
+    const data = lines.map(line => {
+        if (!line.trim()) return null;
+        const values = parseRow(line);
+        const rowData: Record<string, string> = {};
+        headers.forEach((header, i) => {
+            rowData[header] = values[i] || '';
+        });
+        return rowData;
+    }).filter(d => d !== null) as Record<string, string>[];
+
+    return { headers, data };
+}
+
 
 export function InventoryTable({ initialProducts, onDataChange, groups }: { initialProducts: ProductWithSales[], onDataChange: () => Promise<void>, groups: string[] }) {
   const [products, setProducts] = React.useState<ProductWithSales[]>(initialProducts);
@@ -150,182 +196,108 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     }
   };
 
-  const parseCsvRow = (row: string): string[] => {
-    const result: string[] = [];
-    let currentField = '';
-    let inQuotes = false;
-    for (let i = 0; i < row.length; i++) {
-        const char = row[i];
-        if (inQuotes) {
-            if (char === '"') {
-                if (i + 1 < row.length && row[i + 1] === '"') {
-                    // This is an escaped quote
-                    currentField += '"';
-                    i++; // Skip the next quote
-                } else {
-                    inQuotes = false;
-                }
-            } else {
-                currentField += char;
-            }
-        } else {
-            if (char === '"') {
-                inQuotes = true;
-            } else if (char === ',') {
-                result.push(currentField);
-                currentField = '';
-            } else {
-                currentField += char;
-            }
-        }
-    }
-    result.push(currentField);
-    return result;
-  };
-  
-  const handleImportChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-
-    reader.onloadstart = () => {
-        setIsSubmitting(true);
-    };
-
-    reader.onerror = () => {
-      setIsSubmitting(false);
-      toast({ title: "File Error", description: "Failed to read the selected file.", variant: "destructive" });
-    };
-
-    reader.onload = async (e) => {
-      try {
-        const text = e.target?.result as string;
-        if (!text) {
-          toast({ title: "Import Error", description: "The selected file is empty.", variant: 'destructive' });
+    setIsSubmitting(true);
+    
+    try {
+      const text = await file.text();
+      const { headers, data: rows } = robustCsvParse(text);
+      if (rows.length === 0) {
+          toast({ title: "File Empty", description: "The imported file has no data rows.", variant: "destructive" });
           return;
-        }
-        
-        const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
-        const headerLine = lines.shift()?.trim();
-        if (!headerLine) throw new Error("CSV file is empty or has no header.");
-        
-        const headers = parseCsvRow(headerLine).map(h => h.toLowerCase().replace(/\s+/g, ''));
-        
-        const [existingProducts, transactions] = await Promise.all([getProducts(), getTransactions()]);
-        const existingProductsById = new Map(existingProducts.map(p => [p.id, p]));
-        const productSales = transactions.flatMap(t => t.items).reduce((acc, item) => {
-            acc[item.productId] = (acc[item.productId] || 0) + item.quantity;
-            return acc;
-        }, {} as Record<string, number>);
-        
-        const writeOperations: { type: 'update' | 'set', ref: any, data: any }[] = [];
-        const importErrors: string[] = [];
-
-        lines.forEach((line, index) => {
-          try {
-            const values = parseCsvRow(line);
-            if (values.length === 0 || values.every(v => v.trim() === '')) return;
-            if (values.length !== headers.length) {
-              throw new Error(`Row has ${values.length} columns, but header has ${headers.length}.`);
-            }
-
-            const rowData: any = {};
-            headers.forEach((header, i) => {
-              rowData[header] = values[i];
-            });
-            
-            const price = Number(rowData.price || '0');
-            const stock = Number(rowData.stock || '0');
-
-            if (!rowData.name || !rowData.group) {
-              throw new Error(`Missing required fields (name, group).`);
-            }
-             if(isNaN(price) || isNaN(stock)) {
-              throw new Error(`Invalid number for price or stock.`);
-            }
-
-            const existingProduct = rowData.id ? existingProductsById.get(rowData.id) : undefined;
-            
-            if (existingProduct) {
-              const stockSold = productSales[existingProduct.id] || 0;
-              const stockReceived = Number(rowData.stockreceived) || (stock + stockSold);
-              const productData = { 
-                  name: rowData.name,
-                  group: rowData.group,
-                  price: price,
-                  stock: stock,
-                  stockReceived: stockReceived,
-              };
-              const productRef = doc(db, 'products', existingProduct.id);
-              writeOperations.push({ type: 'update', ref: productRef, data: productData });
-            } else {
-              const stockReceived = Number(rowData.stockreceived) || stock;
-              const newProductData: Omit<Product, 'id'> = {
-                name: rowData.name,
-                group: rowData.group,
-                price: price,
-                stock: stock,
-                stockReceived: stockReceived,
-              };
-              const newProductRef = doc(collection(db, 'products'));
-              writeOperations.push({ type: 'set', ref: newProductRef, data: newProductData });
-            }
-          } catch (error: any) {
-             importErrors.push(`Row ${index + 2}: ${error.message}`);
-          }
-        });
-
-        if (importErrors.length > 0) {
-            console.error("Import errors:", importErrors.join('\n'));
-        }
-
-        if (writeOperations.length > 0) {
-            const batchSize = 500;
-            for (let i = 0; i < writeOperations.length; i += batchSize) {
-                const batch = writeBatch(db);
-                const chunk = writeOperations.slice(i, i + batchSize);
-                chunk.forEach(op => {
-                    if (op.type === 'update') {
-                        batch.update(op.ref, op.data);
-                    } else {
-                        batch.set(op.ref, op.data);
-                    }
-                });
-                await batch.commit();
-            }
-        }
-
-        const successCount = writeOperations.length;
-        const errorCount = importErrors.length;
-        
-        if (errorCount > 0) {
-          toast({
-                variant: "destructive",
-                title: "Partial Import Complete",
-                description: `${successCount} products imported/updated, ${errorCount} rows failed. See console for details.`,
-            });
-        } else if (successCount > 0) {
-            toast({ title: "Import Successful", description: `${successCount} products have been imported/updated.` });
-        } else {
-             toast({ title: "No Changes", description: "The imported file did not contain any new or updated products." });
-        }
-        
-        if (successCount > 0) {
-            await onDataChange();
-        }
-
-      } catch (error: any) {
-        toast({ title: "Import Failed", description: error.message || "An unexpected error occurred during import.", variant: 'destructive' });
-      } finally {
-        setIsSubmitting(false);
-        if (fileInputRef.current) {
-            fileInputRef.current.value = "";
-        }
       }
-    };
-    reader.readAsText(file);
+      
+      const [existingProducts, transactions] = await Promise.all([getProducts(), getTransactions()]);
+      const existingProductsById = new Map(existingProducts.map(p => [p.id, p]));
+      const productSales = transactions.flatMap(t => t.items).reduce((acc, item) => {
+          acc[item.productId] = (acc[item.productId] || 0) + item.quantity;
+          return acc;
+      }, {} as Record<string, number>);
+      
+      const writeOperations: { type: 'update' | 'set', ref: any, data: any }[] = [];
+      const importErrors: string[] = [];
+
+      rows.forEach((rowData, index) => {
+        try {
+          const price = Number(rowData.price || '0');
+          const stock = Number(rowData.stock || '0');
+          const stockReceivedRaw = rowData.stockreceived || rowData.stockReceived;
+
+          if (!rowData.name || !rowData.group) throw new Error(`Missing required fields (name, group).`);
+          if (isNaN(price) || isNaN(stock)) throw new Error(`Invalid number for price or stock.`);
+
+          const existingProduct = rowData.id ? existingProductsById.get(rowData.id) : undefined;
+          
+          if (existingProduct) {
+            const stockSold = productSales[existingProduct.id] || 0;
+            const stockReceived = stockReceivedRaw ? Number(stockReceivedRaw) : (stock + stockSold);
+            if (isNaN(stockReceived)) throw new Error('Invalid stockReceived value');
+
+            const productData = { name: rowData.name, group: rowData.group, price, stock, stockReceived };
+            const productRef = doc(db, 'products', existingProduct.id);
+            writeOperations.push({ type: 'update', ref: productRef, data: productData });
+          } else {
+            const stockReceived = stockReceivedRaw ? Number(stockReceivedRaw) : stock;
+            if (isNaN(stockReceived)) throw new Error('Invalid stockReceived value');
+            
+            const newProductData: Omit<Product, 'id'> = { name: rowData.name, group: rowData.group, price, stock, stockReceived };
+            const newProductRef = doc(collection(db, 'products'));
+            writeOperations.push({ type: 'set', ref: newProductRef, data: newProductData });
+          }
+        } catch (error: any) {
+           importErrors.push(`Row ${index + 2}: ${error.message}`);
+        }
+      });
+      
+      if (importErrors.length > 0) {
+          console.error("Import errors:\n", importErrors.join('\n'));
+      }
+
+      if (writeOperations.length > 0) {
+          const batchSize = 500;
+          for (let i = 0; i < writeOperations.length; i += batchSize) {
+              const batch = writeBatch(db);
+              const chunk = writeOperations.slice(i, i + batchSize);
+              chunk.forEach(op => {
+                  if (op.type === 'update') batch.update(op.ref, op.data);
+                  else batch.set(op.ref, op.data);
+              });
+              await batch.commit();
+          }
+      }
+
+      const successCount = writeOperations.length;
+      const errorCount = importErrors.length;
+      
+      if (errorCount > 0) {
+        toast({
+              variant: "destructive",
+              title: "Partial Import Complete",
+              description: `${successCount} products imported/updated, ${errorCount} rows failed. See console for details.`,
+          });
+      } else if (successCount > 0) {
+          toast({ title: "Import Successful", description: `${successCount} products have been imported/updated.` });
+      } else {
+           toast({ title: "No Changes", description: "The imported file did not contain any new or updated products." });
+      }
+      
+      if (successCount > 0) {
+          await onDataChange();
+      }
+
+    } catch (error: any) {
+      toast({ title: "Import Failed", description: error.message || "An unexpected error occurred during import.", variant: 'destructive' });
+    } finally {
+      setIsSubmitting(false);
+      if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+      }
+    }
   };
+
 
   return (
     <div>
@@ -358,10 +330,10 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         className="hidden" 
         accept=".csv,text/csv"
       />
-      <div className="rounded-md border">
+      <ScrollArea className="h-[calc(100vh-20rem)] rounded-md border">
         <Table>
           <TableHeader>
-            <TableRow>
+            <TableRow className="sticky top-0 bg-card z-10">
               <TableHead>
                 <Button variant="ghost" onClick={() => handleSort('name')}>
                   Product Name <ArrowUpDown className="ml-2 h-4 w-4" />
@@ -431,7 +403,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             ))}
           </TableBody>
         </Table>
-      </div>
+      </ScrollArea>
     </div>
   );
 }
