@@ -71,21 +71,33 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id' | '
   };
 
   await runTransaction(db, async (transaction) => {
-    // 1. Update stock for each product
+    const productUpdates: { ref: any, newStock: number }[] = [];
+    
+    // 1. All READS must happen before any writes
     for (const item of transactionData.items) {
       const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
       const productDoc = await transaction.get(productRef);
+      
       if (!productDoc.exists()) {
         throw new Error(`Product with ID ${item.productId} does not exist!`);
       }
-      const newStock = productDoc.data().stock - item.quantity;
+      
+      const currentStock = productDoc.data().stock;
+      const newStock = currentStock - item.quantity;
+      
       if (newStock < 0) {
-        throw new Error(`Not enough stock for ${item.name}`);
+        throw new Error(`Not enough stock for ${item.name}. Available: ${currentStock}, Requested: ${item.quantity}`);
       }
-      transaction.update(productRef, { stock: newStock });
+      
+      productUpdates.push({ ref: productRef, newStock });
     }
 
-    // 2. Add the new transaction
+    // 2. All WRITES can happen now
+    for (const update of productUpdates) {
+      transaction.update(update.ref, { stock: update.newStock });
+    }
+    
+    // 3. Write the new transaction record
     transaction.set(newTransactionRef, newTransactionData);
   });
   
