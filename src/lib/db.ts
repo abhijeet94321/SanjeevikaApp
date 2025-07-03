@@ -28,8 +28,12 @@ export const getProducts = async (): Promise<Product[]> => {
 
 export const addProduct = async (productData: Omit<Product, 'id'>): Promise<Product> => {
   const productsCol = collection(db, PRODUCTS_COLLECTION);
-  const docRef = await addDoc(productsCol, productData);
-  return { id: docRef.id, ...productData };
+  const dataToAdd = {
+    ...productData,
+    stockReceived: productData.stockReceived ?? productData.stock,
+  };
+  const docRef = await addDoc(productsCol, dataToAdd);
+  return { id: docRef.id, ...dataToAdd };
 };
 
 export const updateProduct = async (product: Product): Promise<Product> => {

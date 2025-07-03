@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import type { Product } from "@/lib/data";
+import type { Product, Transaction } from "@/lib/data";
 import {
   Table,
   TableBody,
@@ -34,7 +34,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { addProduct, deleteProduct, updateProduct } from "@/lib/db";
+import { addProduct, deleteProduct, getProducts, getTransactions, updateProduct } from "@/lib/db";
 
 type ProductWithSales = Product & { stockSold?: number };
 type SortKey = keyof ProductWithSales | '';
@@ -76,15 +76,25 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
     });
   }, [products, sortKey, sortDirection]);
 
-  const handleAddOrEditProduct = async (productData: Omit<Product, 'id'> & { id?: string }) => {
+  const handleAddOrEditProduct = async (productFormData: { name: string, group: string, stock: number, price: number }) => {
     setIsSubmitting(true);
     try {
       if (editingProduct) {
-        const productToUpdate = { ...editingProduct, ...productData, stockSold: editingProduct.stockSold || 0 };
-        await updateProduct(productToUpdate as Product);
+        const stockSold = editingProduct.stockSold ?? 0;
+        const newStockReceived = productFormData.stock + stockSold;
+        const productToUpdate: Product = {
+          ...editingProduct,
+          ...productFormData,
+          stockReceived: newStockReceived,
+        };
+        await updateProduct(productToUpdate);
         toast({ title: "Product Updated", description: `${productToUpdate.name} has been successfully updated.` });
       } else {
-        await addProduct(productData as Omit<Product, 'id'>);
+        const newProductData: Omit<Product, 'id'> = {
+          ...productFormData,
+          stockReceived: productFormData.stock,
+        };
+        await addProduct(newProductData);
         toast({ title: "Product Added", description: `Product has been successfully added.` });
       }
       await onDataChange();
@@ -108,10 +118,10 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
   };
 
   const handleExportClick = () => {
-    const headers = ['id', 'name', 'group', 'stock', 'price'];
+    const headers = ['id', 'name', 'group', 'stock', 'stockReceived', 'price'];
     const csvRows = [
         headers.join(','),
-        ...products.map(p => [p.id, `"${p.name.replace(/"/g, '""')}"`, p.group, p.stock, p.price].join(','))
+        ...products.map(p => [p.id, `"${p.name.replace(/"/g, '""')}"`, p.group, p.stock, p.stockReceived, p.price].join(','))
     ];
     const csvContent = csvRows.join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -155,31 +165,52 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
             throw new Error("CSV file is missing required headers: name, group, stock, price.");
         }
 
+        const [existingProducts, transactions] = await Promise.all([getProducts(), getTransactions()]);
+        const existingProductsById = new Map(existingProducts.map(p => [p.id, p]));
+        const productSales = transactions.flatMap(t => t.items).reduce((acc, item) => {
+            acc[item.productId] = (acc[item.productId] || 0) + item.quantity;
+            return acc;
+        }, {} as Record<string, number>);
+
         const importPromises = lines.map(async (line, index) => {
           try {
-            const values = line.trim().split(',');
-            const productData: any = {};
+            const values = line.match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g)?.map(v => v.replace(/^"|"$/g, '').replace(/""/g, '"')) || [];
+            const rowData: any = {};
             headers.forEach((header, i) => {
-              productData[header] = values[i]?.trim().replace(/^"|"$/g, '').replace(/""/g, '"');
+              rowData[header] = values[i];
             });
             
-            const product: Partial<Product> = {
-              id: productData.id || undefined,
-              name: productData.name,
-              group: productData.group,
-              stock: parseInt(productData.stock, 10),
-              price: parseFloat(productData.price),
-            };
+            const stock = parseInt(rowData.stock, 10);
+            const price = parseFloat(rowData.price);
 
-            if (!product.name || !product.group || isNaN(product.stock!) || isNaN(product.price!)) {
+            if (!rowData.name || !rowData.group || isNaN(stock) || isNaN(price)) {
               throw new Error(`Row ${index + 2}: Invalid or incomplete product data.`);
             }
 
-            if (product.id) {
-              await updateProduct(product as Product);
+            const existingProduct = rowData.id ? existingProductsById.get(rowData.id) : undefined;
+            
+            if (existingProduct) {
+              const stockSold = productSales[existingProduct.id] || 0;
+              const stockReceived = stock + stockSold;
+              const updatedProduct: Product = { 
+                  ...existingProduct,
+                  name: rowData.name,
+                  group: rowData.group,
+                  stock: stock,
+                  price: price,
+                  stockReceived: stockReceived,
+              };
+              await updateProduct(updatedProduct);
             } else {
-              const { id, ...newProductData } = product;
-              await addProduct(newProductData as Omit<Product, 'id'>);
+              const { id, ...newProductData } = rowData;
+              const productToAdd: Omit<Product, 'id'> = {
+                name: newProductData.name,
+                group: newProductData.group,
+                stock: stock,
+                price: price,
+                stockReceived: stock,
+              }
+              await addProduct(productToAdd);
             }
           } catch(err: any) {
             console.error(`Skipping import for line: "${line}". Error: ${err.message}`);
@@ -249,12 +280,17 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
               </TableHead>
               <TableHead>
                 <Button variant="ghost" onClick={() => handleSort('stock')}>
-                    Stock Remained <ArrowUpDown className="ml-2 h-4 w-4" />
+                    Stock Available <ArrowUpDown className="ml-2 h-4 w-4" />
+                </Button>
+              </TableHead>
+              <TableHead>
+                <Button variant="ghost" onClick={() => handleSort('stockReceived')}>
+                    Stock Received <ArrowUpDown className="ml-2 h-4 w-4" />
                 </Button>
               </TableHead>
               <TableHead>
                 <Button variant="ghost" onClick={() => handleSort('stockSold')}>
-                    Stock Sale <ArrowUpDown className="ml-2 h-4 w-4" />
+                    Stock Sold <ArrowUpDown className="ml-2 h-4 w-4" />
                 </Button>
               </TableHead>
               <TableHead className="text-right">
@@ -275,6 +311,7 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
                     <StockIndicator stock={product.stock} /> {product.stock}
                   </div>
                 </TableCell>
+                <TableCell>{product.stockReceived}</TableCell>
                 <TableCell>{product.stockSold ?? 0}</TableCell>
                 <TableCell className="text-right">₹{product.price.toFixed(2)}</TableCell>
                 <TableCell>
@@ -308,8 +345,22 @@ export function InventoryTable({ initialProducts, onDataChange }: { initialProdu
 function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean }) {
     const [name, setName] = React.useState(product?.name || '');
     const [group, setGroup] = React.useState(product?.group || '');
-    const [stock, setStock] = React.useState(product?.stock || 0);
+    const [stock, setStock] = React.useState(product?.stock ?? 0);
     const [price, setPrice] = React.useState(product?.price || 0);
+    
+    React.useEffect(() => {
+        if (product) {
+            setName(product.name);
+            setGroup(product.group);
+            setStock(product.stock);
+            setPrice(product.price);
+        } else {
+            setName('');
+            setGroup('');
+            setStock(0);
+            setPrice(0);
+        }
+    }, [product]);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -331,7 +382,7 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: Pr
                 </div>
                  <div className="space-y-2">
                     <Label htmlFor="group">Group</Label>
-                    <Select onValueChange={setGroup} defaultValue={group} required disabled={isSubmitting}>
+                    <Select onValueChange={setGroup} value={group} required disabled={isSubmitting}>
                         <SelectTrigger id="group">
                             <SelectValue placeholder="Select a group" />
                         </SelectTrigger>
@@ -345,7 +396,7 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: Pr
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                        <Label htmlFor="stock">Stock</Label>
+                        <Label htmlFor="stock">Current Stock</Label>
                         <Input id="stock" type="number" value={stock} onChange={e => setStock(Number(e.target.value))} required disabled={isSubmitting} />
                     </div>
                     <div className="space-y-2">
