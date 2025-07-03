@@ -29,7 +29,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -119,7 +118,8 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     }
   };
   
-  const parseCsvValue = (value: string): string => {
+  const parseCsvValue = (value: string | undefined): string => {
+    if (value === undefined || value === null) return '';
     return value.trim().replace(/^"|"$/g, '').replace(/""/g, '"');
   };
 
@@ -158,21 +158,29 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     const file = event.target.files?.[0];
     if (!file) return;
 
+    setIsSubmitting(true);
+
     const reader = new FileReader();
+
+    reader.onerror = () => {
+      setIsSubmitting(false);
+      toast({ title: "File Error", description: "Failed to read the selected file.", variant: "destructive" });
+    };
+
     reader.onload = async (e) => {
       const text = e.target?.result as string;
       if (!text) {
+        setIsSubmitting(false);
         toast({ title: "Import Error", description: "The selected file is empty.", variant: 'destructive' });
         return;
       }
       
-      setIsSubmitting(true);
       try {
         const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
         const headerLine = lines.shift()?.trim();
         if (!headerLine) throw new Error("CSV file is empty or has no header.");
         
-        const headers = headerLine.split(',').map(h => parseCsvValue(h.toLowerCase()));
+        const headers = headerLine.split(',').map(h => parseCsvValue(h).toLowerCase().replace(/\s+/g, ''));
         
         const [existingProducts, transactions] = await Promise.all([getProducts(), getTransactions()]);
         const existingProductsById = new Map(existingProducts.map(p => [p.id, p]));
@@ -181,18 +189,20 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             return acc;
         }, {} as Record<string, number>);
         
-        const PRODUCTS_COLLECTION = 'products';
         const writeOperations: { type: 'update' | 'set', ref: any, data: any }[] = [];
         const importErrors: string[] = [];
 
         lines.forEach((line, index) => {
           try {
-            const values = line.match(/(".*?"|[^",\r\n]+)(?=\s*,|\s*$)/g) || [];
+            const values = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
             if (values.length === 0 || values.every(v => v.trim() === '')) return;
+            if (values.length < headers.length) {
+              throw new Error("Row has fewer columns than headers.");
+            }
 
             const rowData: any = {};
             headers.forEach((header, i) => {
-              rowData[header] = values[i] ? parseCsvValue(values[i]) : '';
+              rowData[header] = parseCsvValue(values[i]);
             });
             
             const price = Number(rowData.price || '0');
@@ -210,28 +220,26 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             if (existingProduct) {
               const stockSold = productSales[existingProduct.id] || 0;
               const stockReceived = Number(rowData.stockreceived) || (stock + stockSold);
-              const { id, ...productData } = { 
-                  ...existingProduct,
+              const productData = { 
                   name: rowData.name,
                   group: rowData.group,
                   price: price,
                   stock: stock,
                   stockReceived: stockReceived,
               };
-              const productRef = doc(db, PRODUCTS_COLLECTION, existingProduct.id);
+              const productRef = doc(db, 'products', existingProduct.id);
               writeOperations.push({ type: 'update', ref: productRef, data: productData });
             } else {
               const stockReceived = Number(rowData.stockreceived) || stock;
-              const { id, ...newProductData } = rowData;
-              const productToAdd: Omit<Product, 'id'> = {
-                name: newProductData.name,
-                group: newProductData.group,
+              const newProductData: Omit<Product, 'id'> = {
+                name: rowData.name,
+                group: rowData.group,
                 price: price,
                 stock: stock,
                 stockReceived: stockReceived,
               };
-              const newProductRef = doc(collection(db, PRODUCTS_COLLECTION));
-              writeOperations.push({ type: 'set', ref: newProductRef, data: productToAdd });
+              const newProductRef = doc(collection(db, 'products'));
+              writeOperations.push({ type: 'set', ref: newProductRef, data: newProductData });
             }
           } catch (error: any) {
              importErrors.push(`Row ${index + 2}: ${error.message}`);
@@ -239,8 +247,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         });
 
         if (writeOperations.length > 0) {
-            const batchSize = 500; // Firestore batch limit
-            const batches = [];
+            const batchSize = 500;
             for (let i = 0; i < writeOperations.length; i += batchSize) {
                 const batch = writeBatch(db);
                 const chunk = writeOperations.slice(i, i + batchSize);
@@ -251,9 +258,8 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
                         batch.set(op.ref, op.data);
                     }
                 });
-                batches.push(batch.commit());
+                await batch.commit();
             }
-            await Promise.all(batches);
         }
 
         const successCount = writeOperations.length;
@@ -263,8 +269,8 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
           console.error("Import errors:", importErrors.join('\n'));
           toast({
                 variant: "destructive",
-                title: "Partial Import",
-                description: `${successCount} products imported/updated, ${errorCount} failed. Check console for details.`,
+                title: "Partial Import Complete",
+                description: `${successCount} products imported/updated, ${errorCount} rows failed. See console for details.`,
             });
         } else if (successCount > 0) {
             toast({ title: "Import Successful", description: `${successCount} products have been imported/updated.` });
