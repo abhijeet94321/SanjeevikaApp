@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Download } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { useToast } from '@/hooks/use-toast';
 
 export default function TransactionsPage() {
     const { user } = useAuth();
@@ -18,6 +19,7 @@ export default function TransactionsPage() {
     const [loading, setLoading] = React.useState(true);
     const [filterPayment, setFilterPayment] = React.useState('all');
     const [filterDate, setFilterDate] = React.useState('');
+    const { toast } = useToast();
     
     React.useEffect(() => {
         const fetchData = async () => {
@@ -34,14 +36,6 @@ export default function TransactionsPage() {
         fetchData();
     }, []);
 
-    if (loading) {
-       return (
-        <div className="flex h-screen w-full items-center justify-center bg-background">
-            <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-        </div>
-      );
-    }
-
     const repTransactions = user ? transactions.filter(t => t.group === user.group) : [];
 
     const filteredTransactions = repTransactions.filter(t => {
@@ -49,6 +43,72 @@ export default function TransactionsPage() {
         const dateMatch = !filterDate || new Date(t.date).toISOString().startsWith(filterDate);
         return paymentMatch && dateMatch;
     });
+
+    const handleExport = () => {
+        if (filteredTransactions.length === 0) {
+            toast({
+                variant: 'destructive',
+                title: 'No Data to Export',
+                description: 'There are no transactions matching the current filters.',
+            });
+            return;
+        }
+
+        const escapeCsvField = (field: any): string => {
+            if (field === null || field === undefined) {
+                return '';
+            }
+            const stringField = String(field);
+            if (stringField.search(/("|,|\n)/g) >= 0) {
+                return `"${stringField.replace(/"/g, '""')}"`;
+            }
+            return stringField;
+        };
+
+        const headers = ['ID', 'Date', 'Group', 'Rep', 'Buyer Name', 'Items', 'Payment Method', 'Total'];
+        const csvRows = [
+            headers.join(','),
+            ...filteredTransactions.map(t => {
+                const itemsString = t.items.map(i => `${i.name} (x${i.quantity})`).join('; ');
+                const dateString = new Date(t.date).toLocaleString();
+                
+                return [
+                    escapeCsvField(t.id),
+                    escapeCsvField(dateString),
+                    escapeCsvField(t.group),
+                    escapeCsvField(t.rep),
+                    escapeCsvField(t.buyerName || 'N/A'),
+                    escapeCsvField(itemsString),
+                    escapeCsvField(t.paymentMethod),
+                    escapeCsvField(t.total.toFixed(2))
+                ].join(',');
+            })
+        ];
+
+        const csvContent = csvRows.join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.setAttribute('href', url);
+        link.setAttribute('download', `sanjeevika-transactions-${new Date().toISOString().split('T')[0]}.csv`);
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        toast({
+            title: 'Export Successful',
+            description: `${filteredTransactions.length} transactions have been exported to CSV.`,
+        });
+    };
+
+    if (loading) {
+       return (
+        <div className="flex h-screen w-full items-center justify-center bg-background">
+            <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+        </div>
+      );
+    }
 
     return (
         <Card>
@@ -58,7 +118,7 @@ export default function TransactionsPage() {
                         <CardTitle>Transaction History</CardTitle>
                         <CardDescription>View all your past sales and filter them as needed.</CardDescription>
                     </div>
-                    <Button variant="outline" size="sm">
+                    <Button variant="outline" size="sm" onClick={handleExport}>
                         <Download className="mr-2 h-4 w-4" />
                         Export
                     </Button>
