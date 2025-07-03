@@ -206,7 +206,7 @@ export function SalesForm() {
                    <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
                  </div>
                ) : (
-                <ScrollArea className="h-[calc(100vh-28rem)] pr-4">
+                <ScrollArea className="h-[50vh] lg:h-[calc(100vh-20rem)] pr-4">
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                       {availableProducts.map(p => (
                           <Card key={p.id} className="flex flex-col aspect-square">
@@ -234,8 +234,17 @@ export function SalesForm() {
                   </div>
                 </ScrollArea>
                )}
-               
-               <div className="space-y-2 pt-4">
+            </CardContent>
+          </Card>
+        </div>
+
+        <div>
+          <Card className="sticky top-20">
+            <CardHeader>
+              <CardTitle>Order Summary</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <div className="space-y-2">
                   <Label>Cart</Label>
                   <ScrollArea className="h-48 rounded-md border">
                     {cart.length > 0 ? (
@@ -268,16 +277,7 @@ export function SalesForm() {
                     )}
                   </ScrollArea>
                </div>
-            </CardContent>
-          </Card>
-        </div>
 
-        <div>
-          <Card className="sticky top-20">
-            <CardHeader>
-              <CardTitle>Order Summary</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
                 <div className="space-y-2">
                     <Label htmlFor="sale-date">Sale Date</Label>
                     <Popover>
@@ -347,5 +347,3 @@ export function SalesForm() {
     </>
   );
 }
-
-
