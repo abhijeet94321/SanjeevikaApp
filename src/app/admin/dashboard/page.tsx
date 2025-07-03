@@ -28,7 +28,7 @@ export default async function AdminDashboard() {
   const topSellingProduct = products.find(p => p.id === topSellingProductId);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 py-4">
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <DashboardCard 
           title="Total Sales" 

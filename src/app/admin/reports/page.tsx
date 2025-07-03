@@ -16,7 +16,7 @@ export default async function ReportsPage() {
     const uniqueGroups = [...new Set([...productGroups, ...transactionGroups])].sort();
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 py-4">
             <Card>
                 <CardHeader>
                     <CardTitle>AI Sales Report</CardTitle>

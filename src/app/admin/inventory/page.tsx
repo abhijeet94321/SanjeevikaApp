@@ -33,7 +33,7 @@ export default async function InventoryPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 py-4">
       <Card>
         <CardHeader>
           <CardTitle>Product Inventory</CardTitle>

@@ -2,7 +2,7 @@ import { SalesForm } from "@/components/sales-form";
 
 export default function SalesPage() {
     return (
-        <div>
+        <div className="py-4">
             <SalesForm />
         </div>
     );
