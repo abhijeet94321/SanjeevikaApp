@@ -104,7 +104,7 @@ export default function RepDashboard() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {repTransactions.slice(0, 5).map(t => (
+              {repTransactions.slice(0, 10).map(t => (
                 <TableRow key={t.id}>
                   <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
                   <TableCell>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</TableCell>
