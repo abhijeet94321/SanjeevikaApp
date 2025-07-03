@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from 'react';
@@ -10,7 +11,7 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-import { Calendar as CalendarIcon, Trash2 } from 'lucide-react';
+import { Calendar as CalendarIcon, Trash2, Download } from 'lucide-react';
 import Image from 'next/image';
 import { getProducts, addTransaction } from '@/lib/db';
 import { ScrollArea } from './ui/scroll-area';
@@ -152,14 +153,59 @@ export function SalesForm() {
     }
   }
 
+  const handleExportInventory = () => {
+    if (availableProducts.length === 0) {
+        toast({
+            variant: 'destructive',
+            title: 'No Inventory to Export',
+            description: 'There are no products available for your group.',
+        });
+        return;
+    }
+
+    const headers = ['id', 'name', 'group', 'stock', 'price'];
+    const csvRows = [
+        headers.join(','),
+        ...availableProducts.map(p => [
+            p.id, 
+            `"${p.name.replace(/"/g, '""')}"`, 
+            p.group, 
+            p.stock, 
+            p.price
+        ].join(','))
+    ];
+    
+    const csvContent = csvRows.join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    const filename = `sanjeevika-inventory-${user?.group?.toLowerCase().replace(/\s+/g, '-')}.csv`;
+    link.setAttribute('download', filename);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    toast({ title: "Export Successful", description: "Your group's inventory has been downloaded." });
+  };
+
   return (
     <>
       <div className="grid gap-4 md:grid-cols-3">
         <div className="md:col-span-2">
           <Card>
             <CardHeader>
-              <CardTitle>Create a New Sale</CardTitle>
-              <CardDescription>Select products to start a new transaction.</CardDescription>
+              <div className="flex justify-between items-center">
+                <div>
+                  <CardTitle>Create a New Sale</CardTitle>
+                  <CardDescription>Select products to start a new transaction.</CardDescription>
+                </div>
+                <Button variant="outline" size="sm" onClick={handleExportInventory}>
+                  <Download className="mr-2 h-4 w-4" />
+                  Export Inventory
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="space-y-4">
                {loadingProducts ? (
@@ -308,3 +354,4 @@ export function SalesForm() {
     </>
   );
 }
+
