@@ -107,7 +107,7 @@ export function SalesForm({ allProducts }: { allProducts: Product[] }) {
                   {availableProducts.map(p => (
                       <Card key={p.id} className="flex flex-col">
                           <CardHeader className="p-3 flex-grow">
-                              <CardTitle className="text-base font-semibold leading-tight h-10">{p.name}</CardTitle>
+                              <CardTitle className="text-sm font-semibold leading-tight min-h-[3rem]">{p.name}</CardTitle>
                               <CardDescription>Stock: {p.stock}</CardDescription>
                               <p className="font-semibold text-lg pt-2">₹{p.price.toFixed(2)}</p>
                           </CardHeader>
