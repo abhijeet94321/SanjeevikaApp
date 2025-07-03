@@ -16,9 +16,22 @@ export default function RepDashboard() {
 
   React.useEffect(() => {
     if (user) {
-      setProducts(getProducts());
-      setTransactions(getTransactions());
-      setLoading(false);
+      const fetchData = async () => {
+        setLoading(true);
+        try {
+            const [productsData, transactionsData] = await Promise.all([
+                getProducts(),
+                getTransactions()
+            ]);
+            setProducts(productsData);
+            setTransactions(transactionsData);
+        } catch (error) {
+            console.error("Failed to fetch rep dashboard data:", error);
+        } finally {
+            setLoading(false);
+        }
+      }
+      fetchData();
     }
   }, [user]);
 

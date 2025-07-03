@@ -38,13 +38,19 @@ import { addProduct, deleteProduct, updateProduct } from "@/lib/db";
 type ProductWithSales = Product & { stockSold?: number };
 type SortKey = keyof ProductWithSales | '';
 
-export function InventoryTable({ initialProducts }: { initialProducts: ProductWithSales[] }) {
+export function InventoryTable({ initialProducts, onDataChange }: { initialProducts: ProductWithSales[], onDataChange: () => Promise<void> }) {
   const [products, setProducts] = React.useState<ProductWithSales[]>(initialProducts);
   const [isFormOpen, setFormOpen] = React.useState(false);
   const [editingProduct, setEditingProduct] = React.useState<ProductWithSales | null>(null);
   const [sortKey, setSortKey] = React.useState<SortKey>('');
   const [sortDirection, setSortDirection] = React.useState<'asc' | 'desc'>('asc');
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
   const { toast } = useToast();
+
+  React.useEffect(() => {
+    setProducts(initialProducts);
+  }, [initialProducts]);
+
 
   const handleSort = (key: keyof ProductWithSales) => {
     if (sortKey === key) {
@@ -68,27 +74,35 @@ export function InventoryTable({ initialProducts }: { initialProducts: ProductWi
     });
   }, [products, sortKey, sortDirection]);
 
-  const handleAddOrEditProduct = (productData: Omit<Product, 'id'> & { id?: string }) => {
-    if (editingProduct) {
-      // Edit
-      const productToUpdate = { ...editingProduct, ...productData, stockSold: editingProduct.stockSold || 0 };
-      const updatedProductFromDb = updateProduct(productToUpdate);
-      setProducts(products.map(p => p.id === updatedProductFromDb.id ? { ...updatedProductFromDb, stockSold: p.stockSold } : p));
-      toast({ title: "Product Updated", description: `${updatedProductFromDb.name} has been successfully updated.` });
-    } else {
-      // Add
-      const newProductFromDb = addProduct(productData as Omit<Product, 'id'>);
-      setProducts([{ ...newProductFromDb, stockSold: 0 }, ...products]);
-      toast({ title: "Product Added", description: `${newProductFromDb.name} has been successfully added.` });
+  const handleAddOrEditProduct = async (productData: Omit<Product, 'id'> & { id?: string }) => {
+    setIsSubmitting(true);
+    try {
+      if (editingProduct) {
+        const productToUpdate = { ...editingProduct, ...productData, stockSold: editingProduct.stockSold || 0 };
+        await updateProduct(productToUpdate as Product);
+        toast({ title: "Product Updated", description: `${productToUpdate.name} has been successfully updated.` });
+      } else {
+        await addProduct(productData as Omit<Product, 'id'>);
+        toast({ title: "Product Added", description: `Product has been successfully added.` });
+      }
+      await onDataChange();
+      setFormOpen(false);
+      setEditingProduct(null);
+    } catch (error) {
+       toast({ title: "Error", description: "Could not save the product.", variant: 'destructive' });
+    } finally {
+        setIsSubmitting(false);
     }
-    setEditingProduct(null);
-    setFormOpen(false);
   };
 
-  const handleDeleteProduct = (productId: string) => {
-    deleteProduct(productId);
-    setProducts(products.filter(p => p.id !== productId));
-    toast({ title: "Product Deleted", description: "The product has been removed.", variant: 'destructive' });
+  const handleDeleteProduct = async (productId: string) => {
+    try {
+        await deleteProduct(productId);
+        toast({ title: "Product Deleted", description: "The product has been removed.", variant: 'destructive' });
+        await onDataChange();
+    } catch (error) {
+        toast({ title: "Error", description: "Could not delete the product.", variant: 'destructive' });
+    }
   };
 
   return (
@@ -106,6 +120,7 @@ export function InventoryTable({ initialProducts }: { initialProducts: ProductWi
                     product={editingProduct}
                     onSubmit={handleAddOrEditProduct}
                     onClose={() => { setFormOpen(false); setEditingProduct(null); }}
+                    isSubmitting={isSubmitting}
                 />
             </Dialog>
         </div>
@@ -181,7 +196,7 @@ export function InventoryTable({ initialProducts }: { initialProducts: ProductWi
   );
 }
 
-function ProductForm({ product, onSubmit, onClose }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void }) {
+function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean }) {
     const [name, setName] = React.useState(product?.name || '');
     const [group, setGroup] = React.useState(product?.group || '');
     const [stock, setStock] = React.useState(product?.stock || 0);
@@ -203,11 +218,11 @@ function ProductForm({ product, onSubmit, onClose }: { product: ProductWithSales
             <form onSubmit={handleSubmit} className="space-y-4 py-4">
                 <div className="space-y-2">
                     <Label htmlFor="name">Product Name</Label>
-                    <Input id="name" value={name} onChange={e => setName(e.target.value)} required />
+                    <Input id="name" value={name} onChange={e => setName(e.target.value)} required disabled={isSubmitting} />
                 </div>
                  <div className="space-y-2">
                     <Label htmlFor="group">Group</Label>
-                    <Select onValueChange={setGroup} defaultValue={group} required>
+                    <Select onValueChange={setGroup} defaultValue={group} required disabled={isSubmitting}>
                         <SelectTrigger id="group">
                             <SelectValue placeholder="Select a group" />
                         </SelectTrigger>
@@ -222,16 +237,18 @@ function ProductForm({ product, onSubmit, onClose }: { product: ProductWithSales
                 <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                         <Label htmlFor="stock">Stock</Label>
-                        <Input id="stock" type="number" value={stock} onChange={e => setStock(Number(e.target.value))} required />
+                        <Input id="stock" type="number" value={stock} onChange={e => setStock(Number(e.target.value))} required disabled={isSubmitting} />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="price">Price (₹)</Label>
-                        <Input id="price" type="number" step="0.01" value={price} onChange={e => setPrice(Number(e.target.value))} required />
+                        <Input id="price" type="number" step="0.01" value={price} onChange={e => setPrice(Number(e.target.value))} required disabled={isSubmitting} />
                     </div>
                 </div>
                 <DialogFooter>
-                    <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
-                    <Button type="submit">{product ? 'Save Changes' : 'Add Product'}</Button>
+                    <Button variant="outline" type="button" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
+                    <Button type="submit" disabled={isSubmitting}>
+                        {isSubmitting ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : (product ? 'Save Changes' : 'Add Product')}
+                    </Button>
                 </DialogFooter>
             </form>
         </DialogContent>

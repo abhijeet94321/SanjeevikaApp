@@ -14,9 +14,21 @@ export default function AdminDashboard() {
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
-    setProducts(getProducts());
-    setTransactions(getTransactions());
-    setLoading(false);
+    const fetchData = async () => {
+      try {
+        const [productsData, transactionsData] = await Promise.all([
+          getProducts(),
+          getTransactions()
+        ]);
+        setProducts(productsData);
+        setTransactions(transactionsData);
+      } catch (error) {
+        console.error("Failed to fetch dashboard data:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
   }, []);
 
   if (loading) {
@@ -65,7 +77,7 @@ export default function AdminDashboard() {
         <DashboardCard 
           title="Top Selling Product" 
           value={topSellingProduct?.name || 'N/A'}
-          description={topSellingProduct ? `Sold ${productSales[topSellingProductId]} units` : 'No sales yet'} 
+          description={topSellingProduct ? `Sold ${productSales[topSellingProductId] || 0} units` : 'No sales yet'} 
           Icon={TrendingUp} 
         />
       </div>

@@ -24,14 +24,29 @@ export function SalesForm() {
   const { toast } = useToast();
 
   const [products, setProducts] = React.useState<Product[]>([]);
+  const [loadingProducts, setLoadingProducts] = React.useState(true);
   const [cart, setCart] = React.useState<CartItem[]>([]);
   const [buyerName, setBuyerName] = React.useState('');
   const [paymentMethod, setPaymentMethod] = React.useState<'Cash' | 'Online'>('Cash');
   const [isQrOpen, setQrOpen] = React.useState(false);
   const [onlinePaymentSuccess, setOnlinePaymentSuccess] = React.useState(false);
+  const [isProcessing, setIsProcessing] = React.useState(false);
+
+  const fetchProducts = async () => {
+    setLoadingProducts(true);
+    try {
+      const productsData = await getProducts();
+      setProducts(productsData);
+    } catch (error) {
+      console.error("Failed to fetch products:", error);
+      toast({ variant: 'destructive', title: "Error", description: "Could not fetch products." });
+    } finally {
+      setLoadingProducts(false);
+    }
+  };
   
   React.useEffect(() => {
-    setProducts(getProducts());
+    fetchProducts();
   }, []);
 
   const availableProducts = user ? products.filter(p => p.group === user.group) : [];
@@ -65,29 +80,38 @@ export function SalesForm() {
   
   const total = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
-  const processSale = (method: 'Cash' | 'Online') => {
-      addTransaction({
-        items: cart.map(item => ({
-            productId: item.product.id,
-            name: item.product.name,
-            quantity: item.quantity,
-            price: item.product.price,
-        })),
-        total,
-        paymentMethod: method,
-        buyerName: buyerName || undefined,
-        rep: user!.name,
-        group: user!.group!,
-      });
+  const processSale = async (method: 'Cash' | 'Online') => {
+      setIsProcessing(true);
+      try {
+        await addTransaction({
+            items: cart.map(item => ({
+                productId: item.product.id,
+                name: item.product.name,
+                quantity: item.quantity,
+                price: item.product.price,
+            })),
+            total,
+            paymentMethod: method,
+            buyerName: buyerName || undefined,
+            rep: user!.name,
+            group: user!.group!,
+        });
 
-      toast({ title: "Sale Processed!", description: `${method} sale of ₹${total.toFixed(2)} completed.` });
-      
-      setCart([]);
-      setBuyerName('');
-      setProducts(getProducts());
+        toast({ title: "Sale Processed!", description: `${method} sale of ₹${total.toFixed(2)} completed.` });
+        
+        setCart([]);
+        setBuyerName('');
+        await fetchProducts();
+      } catch (error) {
+          console.error("Sale processing failed:", error);
+          const errorMessage = error instanceof Error ? error.message : "An unknown error occurred.";
+          toast({ variant: 'destructive', title: "Sale Failed", description: errorMessage });
+      } finally {
+          setIsProcessing(false);
+      }
   }
 
-  const handleProcessSale = () => {
+  const handleProcessSale = async () => {
     if (cart.length === 0) {
       toast({ variant: 'destructive', title: "Cart is empty" });
       return;
@@ -97,12 +121,12 @@ export function SalesForm() {
       setOnlinePaymentSuccess(false);
       setQrOpen(true);
     } else {
-      processSale('Cash');
+      await processSale('Cash');
     }
   };
   
-  const handleQrPaymentSuccess = () => {
-     processSale('Online');
+  const handleQrPaymentSuccess = async () => {
+     await processSale('Online');
      setOnlinePaymentSuccess(true);
      setQrOpen(false);
   }
@@ -125,27 +149,37 @@ export function SalesForm() {
               <CardDescription>Select products to start a new transaction.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {availableProducts.map(p => (
-                      <Card key={p.id} className="flex flex-col aspect-square">
-                          <CardHeader className="p-3 flex-grow">
-                              <CardTitle className="text-sm font-semibold leading-tight min-h-[2.5rem]">{p.name}</CardTitle>
-                              <CardDescription>Stock: {p.stock}</CardDescription>
-                              <p className="font-semibold text-lg pt-2">₹{p.price.toFixed(2)}</p>
-                          </CardHeader>
-                          <CardFooter className="p-3 pt-0">
-                              <Button 
-                                  className="w-full"
-                                  size="sm"
-                                  onClick={() => addToCart(p.id)}
-                                  disabled={p.stock === 0 || !!cart.find(item => item.product.id === p.id)}
-                              >
-                                  {cart.find(item => item.product.id === p.id) ? 'Added' : 'Add to Cart'}
-                              </Button>
-                          </CardFooter>
-                      </Card>
-                  ))}
-               </div>
+               {loadingProducts ? (
+                 <div className="flex justify-center items-center h-48">
+                   <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+                 </div>
+               ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                    {availableProducts.map(p => (
+                        <Card key={p.id} className="flex flex-col aspect-square">
+                            <CardHeader className="p-3 flex-grow flex flex-col justify-between">
+                                <div className='min-h-[2.5rem]'>
+                                  <CardTitle className="text-sm font-semibold leading-tight">{p.name}</CardTitle>
+                                </div>
+                                <div>
+                                    <CardDescription>Stock: {p.stock}</CardDescription>
+                                    <p className="font-semibold text-lg pt-1">₹{p.price.toFixed(2)}</p>
+                                </div>
+                            </CardHeader>
+                            <CardFooter className="p-3 pt-0">
+                                <Button 
+                                    className="w-full"
+                                    size="sm"
+                                    onClick={() => addToCart(p.id)}
+                                    disabled={p.stock === 0 || !!cart.find(item => item.product.id === p.id)}
+                                >
+                                    {cart.find(item => item.product.id === p.id) ? 'Added' : 'Add to Cart'}
+                                </Button>
+                            </CardFooter>
+                        </Card>
+                    ))}
+                </div>
+               )}
                
                <div className="space-y-2 pt-4">
                   <Label>Cart</Label>
@@ -201,8 +235,8 @@ export function SalesForm() {
               </div>
             </CardContent>
             <CardFooter>
-              <Button className="w-full" onClick={handleProcessSale} disabled={cart.length === 0}>
-                Process Sale
+              <Button className="w-full" onClick={handleProcessSale} disabled={cart.length === 0 || isProcessing}>
+                {isProcessing ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Process Sale'}
               </Button>
             </CardFooter>
           </Card>
@@ -219,7 +253,9 @@ export function SalesForm() {
           <div className="flex justify-center p-4">
             <Image src="https://placehold.co/300x300.png" alt="QR Code" width={300} height={300} data-ai-hint="qr code"/>
           </div>
-          <Button onClick={handleQrPaymentSuccess} className="w-full">Process Sale</Button>
+          <Button onClick={handleQrPaymentSuccess} className="w-full" disabled={isProcessing}>
+            {isProcessing ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Process Sale'}
+          </Button>
         </DialogContent>
       </Dialog>
     </>

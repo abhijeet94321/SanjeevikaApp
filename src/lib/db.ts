@@ -1,97 +1,94 @@
 'use client';
 
 import type { Product, Transaction } from './data';
-import { products as initialProducts, transactions as initialTransactions } from './data';
+import { db } from './firebase';
+import { 
+  collection, 
+  getDocs, 
+  addDoc, 
+  updateDoc, 
+  deleteDoc, 
+  doc,
+  Timestamp,
+  runTransaction,
+  query,
+  orderBy
+} from 'firebase/firestore';
 
-const PRODUCTS_KEY = 'sanjeevika-products';
-const TRANSACTIONS_KEY = 'sanjeevika-transactions';
-
-const getFromStorage = <T>(key: string, initialData: T): T => {
-  if (typeof window === 'undefined') {
-    return initialData;
-  }
-  try {
-    const item = window.localStorage.getItem(key);
-    if (item) {
-      return JSON.parse(item);
-    } else {
-      setInStorage(key, initialData);
-      return initialData;
-    }
-  } catch (error) {
-    console.error(`Error reading from localStorage key “${key}”:`, error);
-    return initialData;
-  }
-};
-
-const setInStorage = <T>(key: string, data: T) => {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  try {
-    window.localStorage.setItem(key, JSON.stringify(data));
-  } catch (error) {
-    console.error(`Error writing to localStorage key “${key}”:`, error);
-  }
-};
-
+const PRODUCTS_COLLECTION = 'products';
+const TRANSACTIONS_COLLECTION = 'transactions';
 
 // Product functions
-export const getProducts = (): Product[] => {
-  return getFromStorage<Product[]>(PRODUCTS_KEY, initialProducts);
+export const getProducts = async (): Promise<Product[]> => {
+  const productsCol = collection(db, PRODUCTS_COLLECTION);
+  const productSnapshot = await getDocs(query(productsCol, orderBy('name', 'asc')));
+  const productList = productSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Product));
+  return productList;
 };
 
-export const addProduct = (product: Omit<Product, 'id'>): Product => {
-  const products = getProducts();
-  const newProduct: Product = { ...product, id: `P${Date.now()}` };
-  const updatedProducts = [newProduct, ...products];
-  setInStorage(PRODUCTS_KEY, updatedProducts);
-  return newProduct;
+export const addProduct = async (productData: Omit<Product, 'id'>): Promise<Product> => {
+  const productsCol = collection(db, PRODUCTS_COLLECTION);
+  const docRef = await addDoc(productsCol, productData);
+  return { id: docRef.id, ...productData };
 };
 
-export const updateProduct = (updatedProduct: Product): Product => {
-  let products = getProducts();
-  products = products.map(p => p.id === updatedProduct.id ? updatedProduct : p);
-  setInStorage(PRODUCTS_KEY, products);
-  return updatedProduct;
+export const updateProduct = async (product: Product): Promise<Product> => {
+  const productDoc = doc(db, PRODUCTS_COLLECTION, product.id);
+  const { id, ...productData } = product;
+  await updateDoc(productDoc, productData);
+  return product;
 };
 
-export const deleteProduct = (productId: string) => {
-  let products = getProducts();
-  products = products.filter(p => p.id !== productId);
-  setInStorage(PRODUCTS_KEY, products);
+export const deleteProduct = async (productId: string): Promise<void> => {
+  const productDoc = doc(db, PRODUCTS_COLLECTION, productId);
+  await deleteDoc(productDoc);
 };
 
 // Transaction functions
-export const getTransactions = (): Transaction[] => {
-  return getFromStorage<Transaction[]>(TRANSACTIONS_KEY, initialTransactions);
+export const getTransactions = async (): Promise<Transaction[]> => {
+  const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
+  const transactionSnapshot = await getDocs(query(transactionsCol, orderBy('date', 'desc')));
+  const transactionList = transactionSnapshot.docs.map(doc => {
+      const data = doc.data();
+      return { 
+          id: doc.id, 
+          ...data,
+          date: (data.date as Timestamp).toDate().toISOString()
+      } as Transaction
+  });
+  return transactionList;
 };
 
-export const addTransaction = (transactionData: Omit<Transaction, 'id' | 'date'>) => {
-  const transactions = getTransactions();
-  const products = getProducts();
-
-  const newTransaction: Transaction = {
+export const addTransaction = async (transactionData: Omit<Transaction, 'id' | 'date'>): Promise<Transaction> => {
+  const newTransactionRef = doc(collection(db, TRANSACTIONS_COLLECTION));
+  
+  const newTransactionData = {
     ...transactionData,
-    id: `T${Date.now()}`,
-    date: new Date().toISOString(),
+    date: Timestamp.now(),
   };
 
-  // Update stock
-  let productsUpdated = false;
-  newTransaction.items.forEach(item => {
-    const productIndex = products.findIndex(p => p.id === item.productId);
-    if (productIndex > -1) {
-      products[productIndex].stock -= item.quantity;
-      productsUpdated = true;
+  await runTransaction(db, async (transaction) => {
+    // 1. Update stock for each product
+    for (const item of transactionData.items) {
+      const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
+      const productDoc = await transaction.get(productRef);
+      if (!productDoc.exists()) {
+        throw new Error(`Product with ID ${item.productId} does not exist!`);
+      }
+      const newStock = productDoc.data().stock - item.quantity;
+      if (newStock < 0) {
+        throw new Error(`Not enough stock for ${item.name}`);
+      }
+      transaction.update(productRef, { stock: newStock });
     }
+
+    // 2. Add the new transaction
+    transaction.set(newTransactionRef, newTransactionData);
   });
-
-  if (productsUpdated) {
-      setInStorage(PRODUCTS_KEY, products);
-  }
-
-  const updatedTransactions = [newTransaction, ...transactions];
-  setInStorage(TRANSACTIONS_KEY, updatedTransactions);
-  return newTransaction;
+  
+  return { 
+    id: newTransactionRef.id,
+    ...transactionData,
+    date: (newTransactionData.date as Timestamp).toDate().toISOString()
+  };
 };

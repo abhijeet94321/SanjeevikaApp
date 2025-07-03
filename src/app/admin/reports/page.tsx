@@ -9,11 +9,19 @@ export default function ReportsPage() {
     const [loading, setLoading] = React.useState(true);
 
     React.useEffect(() => {
-        const products = getProducts();
-        const transactions = getTransactions();
-        const data = { products, transactions };
-        setSalesData(JSON.stringify(data, null, 2));
-        setLoading(false);
+        const fetchData = async () => {
+            try {
+                const products = await getProducts();
+                const transactions = await getTransactions();
+                const data = { products, transactions };
+                setSalesData(JSON.stringify(data, null, 2));
+            } catch (error) {
+                console.error("Failed to fetch data for reports:", error);
+            } finally {
+                setLoading(false);
+            }
+        }
+        fetchData();
     }, []);
 
     return (

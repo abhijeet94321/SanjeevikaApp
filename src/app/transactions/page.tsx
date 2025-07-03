@@ -19,8 +19,18 @@ export default function TransactionsPage() {
     const [filterDate, setFilterDate] = React.useState('');
     
     React.useEffect(() => {
-        setTransactions(getTransactions());
-        setLoading(false);
+        const fetchData = async () => {
+            setLoading(true);
+            try {
+                const data = await getTransactions();
+                setTransactions(data);
+            } catch (error) {
+                console.error("Failed to fetch transactions:", error);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchData();
     }, []);
 
     if (loading) {
