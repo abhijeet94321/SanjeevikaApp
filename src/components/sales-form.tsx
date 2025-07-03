@@ -185,36 +185,36 @@ export function SalesForm() {
 
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="md:col-span-2">
+      <div className="flex flex-col lg:flex-row gap-6">
+        <div className="lg:w-2/3">
           <Card>
             <CardHeader>
-              <div className="flex justify-between items-center">
+              <div className="flex flex-col sm:flex-row justify-between sm:items-start gap-2">
                 <div>
                   <CardTitle>Create a New Sale</CardTitle>
                   <CardDescription>Select products to start a new transaction.</CardDescription>
                 </div>
-                <Button variant="outline" size="sm" onClick={handleExportInventory}>
+                <Button variant="outline" size="sm" onClick={handleExportInventory} className="w-full sm:w-auto">
                   <Download className="mr-2 h-4 w-4" />
                   Export Inventory
                 </Button>
               </div>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent>
                {loadingProducts ? (
                  <div className="flex justify-center items-center h-48">
                    <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
                  </div>
                ) : (
-                <ScrollArea className="h-[50vh] lg:h-[calc(100vh-20rem)] pr-4">
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                <ScrollArea className="h-[45vh] lg:h-[calc(100vh-19rem)]">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4 pr-4">
                       {availableProducts.map(p => (
-                          <Card key={p.id} className="flex flex-col aspect-square">
-                              <CardHeader className="p-3 flex-grow flex flex-col justify-between">
+                          <Card key={p.id} className="flex flex-col">
+                              <CardHeader className="p-3 flex-grow">
                                   <div className='min-h-[2.5rem]'>
-                                    <CardTitle className="text-sm font-semibold leading-tight">{p.name}</CardTitle>
+                                    <CardTitle className="text-base font-semibold leading-tight">{p.name}</CardTitle>
                                   </div>
-                                  <div>
+                                  <div className="mt-2">
                                       <CardDescription>Stock: {p.stock}</CardDescription>
                                       <p className="font-semibold text-lg pt-1">₹{p.price.toFixed(2)}</p>
                                   </div>
@@ -238,8 +238,8 @@ export function SalesForm() {
           </Card>
         </div>
 
-        <div>
-          <Card className="sticky top-20">
+        <div className="lg:w-1/3">
+          <Card className="lg:sticky lg:top-4">
             <CardHeader>
               <CardTitle>Order Summary</CardTitle>
             </CardHeader>
@@ -250,21 +250,21 @@ export function SalesForm() {
                     {cart.length > 0 ? (
                         <div className="p-2 space-y-2">
                           {cart.map(item => (
-                              <div key={item.product.id} className="flex items-center gap-4 p-2 rounded-lg border">
+                              <div key={item.product.id} className="flex items-center gap-2 p-2 rounded-lg border">
                                   <div className="flex-1">
-                                      <p className="font-medium">{item.product.name}</p>
-                                      <p className="text-sm text-muted-foreground">₹{item.product.price.toFixed(2)}</p>
+                                      <p className="font-medium text-sm">{item.product.name}</p>
+                                      <p className="text-xs text-muted-foreground">₹{item.product.price.toFixed(2)}</p>
                                   </div>
                                   <Input 
                                       type="number" 
-                                      className="w-20"
+                                      className="w-16 h-8 text-center"
                                       value={item.quantity}
                                       onChange={e => updateQuantity(item.product.id, parseInt(e.target.value))}
                                       min={1}
                                       max={item.product.stock}
                                   />
-                                  <p className="w-24 font-medium text-right">₹{(item.product.price * item.quantity).toFixed(2)}</p>
-                                  <Button variant="ghost" size="icon" onClick={() => removeFromCart(item.product.id)}>
+                                  <p className="w-20 font-medium text-right text-sm">₹{(item.product.price * item.quantity).toFixed(2)}</p>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeFromCart(item.product.id)}>
                                       <Trash2 className="h-4 w-4 text-destructive" />
                                   </Button>
                               </div>
