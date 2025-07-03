@@ -7,6 +7,7 @@ import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader
 import { Logo } from '@/components/logo';
 import { UserNav } from '@/components/user-nav';
 import { Home, Package, Bot } from 'lucide-react';
+import { FirebaseStatus } from './firebase-status';
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -73,6 +74,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4 sm:static sm:h-auto sm:border-0 sm:bg-transparent sm:px-6 sm:pt-4">
             <SidebarTrigger className="md:hidden" />
             <div className="flex-1" />
+            <FirebaseStatus />
             <UserNav />
           </header>
           <main className="flex-1 p-4 sm:px-6 sm:py-0">{children}</main>

@@ -7,6 +7,7 @@ import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader
 import { Logo } from '@/components/logo';
 import { UserNav } from '@/components/user-nav';
 import { Home, ShoppingCart, ListCollapse } from 'lucide-react';
+import { FirebaseStatus } from './firebase-status';
 
 export function RepLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -73,6 +74,7 @@ export function RepLayout({ children }: { children: React.ReactNode }) {
                 Welcome, {user.name}! {user.group && <span className="text-base text-muted-foreground">({user.group})</span>}
               </h2>
             </div>
+            <FirebaseStatus />
             <UserNav />
           </header>
           <main className="flex-1 p-4 sm:px-6 sm:py-0">{children}</main>
