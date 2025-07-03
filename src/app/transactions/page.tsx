@@ -1,0 +1,90 @@
+"use client";
+import * as React from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import { transactions, Transaction } from '@/lib/data';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
+import { Download } from 'lucide-react';
+
+export default function TransactionsPage() {
+    const { user } = useAuth();
+    const [filterPayment, setFilterPayment] = React.useState('all');
+    const [filterDate, setFilterDate] = React.useState('');
+
+    const repTransactions = user ? transactions.filter(t => t.group === user.group) : [];
+
+    const filteredTransactions = repTransactions.filter(t => {
+        const paymentMatch = filterPayment === 'all' || t.paymentMethod === filterPayment;
+        const dateMatch = !filterDate || new Date(t.date).toISOString().startsWith(filterDate);
+        return paymentMatch && dateMatch;
+    });
+
+    return (
+        <Card>
+            <CardHeader>
+                <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+                    <div>
+                        <CardTitle>Transaction History</CardTitle>
+                        <CardDescription>View all your past sales and filter them as needed.</CardDescription>
+                    </div>
+                    <Button variant="outline" size="sm">
+                        <Download className="mr-2 h-4 w-4" />
+                        Export
+                    </Button>
+                </div>
+            </CardHeader>
+            <CardContent>
+                <div className="flex gap-4 mb-4">
+                    <Input 
+                        type="date"
+                        className="w-auto"
+                        value={filterDate}
+                        onChange={e => setFilterDate(e.target.value)}
+                    />
+                    <Select value={filterPayment} onValueChange={setFilterPayment}>
+                        <SelectTrigger className="w-[180px]">
+                            <SelectValue placeholder="Filter by payment..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Payment Types</SelectItem>
+                            <SelectItem value="Cash">Cash</SelectItem>
+                            <SelectItem value="Online">Online</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="rounded-md border">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Date</TableHead>
+                                <TableHead>Items</TableHead>
+                                <TableHead>Buyer</TableHead>
+                                <TableHead>Payment</TableHead>
+                                <TableHead className="text-right">Total</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {filteredTransactions.map(t => (
+                                <TableRow key={t.id}>
+                                    <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
+                                    <TableCell className="max-w-xs truncate">
+                                        {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
+                                    </TableCell>
+                                    <TableCell>{t.buyerName || 'N/A'}</TableCell>
+                                    <TableCell>
+                                        <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
+                                    </TableCell>
+                                    <TableCell className="text-right font-medium">${t.total.toFixed(2)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
