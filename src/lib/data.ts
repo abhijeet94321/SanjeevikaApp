@@ -1,7 +1,7 @@
 export type Product = {
   id: string;
   name: string;
-  group: 'North Zone' | 'South Zone' | 'East Zone' | 'West Zone';
+  group: string;
   stock: number; // Current available stock
   stockReceived: number; // Total stock ever received
   price: number;

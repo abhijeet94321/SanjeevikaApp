@@ -21,10 +21,16 @@ export const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 const MOCK_USERS = {
   'admin@sanjeevika.com': { name: 'Admin User', role: 'admin' as const },
-  'rep-north@sanjeevika.com': { name: 'North Rep', role: 'representative' as const, group: 'North Zone' },
-  'rep-south@sanjeevika.com': { name: 'South Rep', role: 'representative' as const, group: 'South Zone' },
-  'rep-east@sanjeevika.com': { name: 'East Rep', role: 'representative' as const, group: 'East Zone' },
-  'rep-west@sanjeevika.com': { name: 'West Rep', role: 'representative' as const, group: 'West Zone' },
+  'rep1@sanjeevika.com': { name: 'Rep Group 1', role: 'representative' as const, group: 'Group 1' },
+  'rep2@sanjeevika.com': { name: 'Rep Group 2', role: 'representative' as const, group: 'Group 2' },
+  'rep3@sanjeevika.com': { name: 'Rep Group 3', role: 'representative' as const, group: 'Group 3' },
+  'rep4@sanjeevika.com': { name: 'Rep Group 4', role: 'representative' as const, group: 'Group 4' },
+  'rep5@sanjeevika.com': { name: 'Rep Group 5', role: 'representative' as const, group: 'Group 5' },
+  'rep6@sanjeevika.com': { name: 'Rep Group 6', role: 'representative' as const, group: 'Group 6' },
+  'rep7@sanjeevika.com': { name: 'Rep Group 7', role: 'representative' as const, group: 'Group 7' },
+  'rep8@sanjeevika.com': { name: 'Rep Group 8', role: 'representative' as const, group: 'Group 8' },
+  'rep9@sanjeevika.com': { name: 'Rep Group 9', role: 'representative' as const, group: 'Group 9' },
+  'rep10@sanjeevika.com': { name: 'Rep Group 10', role: 'representative' as const, group: 'Group 10' },
 };
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {

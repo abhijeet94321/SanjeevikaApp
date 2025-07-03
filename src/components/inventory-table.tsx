@@ -33,7 +33,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { addProduct, deleteProduct, getProducts, getTransactions, updateProduct } from "@/lib/db";
 import { db } from "@/lib/firebase";
 import { writeBatch, doc, collection } from "firebase/firestore";
@@ -329,7 +328,6 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
                     onSubmit={handleAddOrEditProduct}
                     onClose={() => { setFormOpen(false); setEditingProduct(null); }}
                     isSubmitting={isSubmitting}
-                    groups={groups}
                 />
             </Dialog>
         </div>
@@ -418,7 +416,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
   );
 }
 
-function ProductForm({ product, onSubmit, onClose, isSubmitting, groups }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean, groups: string[] }) {
+function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean }) {
     const [name, setName] = React.useState(product?.name || '');
     const [group, setGroup] = React.useState(product?.group || '');
     const [stock, setStock] = React.useState(product?.stock ?? 0);
@@ -442,8 +440,6 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting, groups }: { pro
         e.preventDefault();
         onSubmit({ name, group, stock: Number(stock), price: Number(price) });
     };
-    
-    const allGroups = [...new Set([...groups, 'North Zone', 'South Zone', 'East Zone', 'West Zone'])].sort();
 
     return (
         <DialogContent>
@@ -460,14 +456,7 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting, groups }: { pro
                 </div>
                  <div className="space-y-2">
                     <Label htmlFor="group">Group</Label>
-                    <Select onValueChange={setGroup} value={group} required disabled={isSubmitting}>
-                        <SelectTrigger id="group">
-                            <SelectValue placeholder="Select a group" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {allGroups.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
+                    <Input id="group" value={group} onChange={e => setGroup(e.target.value)} required disabled={isSubmitting} placeholder="e.g. Group 1" />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">

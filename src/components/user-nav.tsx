@@ -25,13 +25,9 @@ export function UserNav() {
       return 'A';
     }
     if (user.role === 'representative' && user.group) {
-        const groupMap: { [key: string]: string } = {
-            'North Zone': 'G1',
-            'South Zone': 'G2',
-            'East Zone': 'G3',
-            'West Zone': 'G4',
-        };
-        return groupMap[user.group] || user.group.substring(0,2).toUpperCase();
+        // e.g. "Group 1" -> "G1"
+        const groupNumber = user.group.replace('Group ', 'G');
+        return groupNumber || user.group.substring(0,2).toUpperCase();
     }
     const names = name.split(' ');
     if (names.length > 1) {
