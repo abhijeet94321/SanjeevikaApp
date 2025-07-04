@@ -34,7 +34,7 @@ export default function TransactionsPage() {
 
     const filteredTransactions = repTransactions.filter(t => {
         const paymentMatch = filterPayment === 'all' || t.paymentMethod === filterPayment;
-        const dateMatch = !filterDate || new Date(t.date).toISOString().startsWith(filterDate);
+        const dateMatch = !filterDate || new Date(t.date).toLocaleDateString('en-CA') === filterDate;
         return paymentMatch && dateMatch;
     });
 
@@ -122,6 +122,7 @@ export default function TransactionsPage() {
                 <div className="flex flex-col sm:flex-row gap-4 mb-4">
                     <Input 
                         type="date"
+                        placeholder="Filter by date"
                         className="w-full sm:w-auto"
                         value={filterDate}
                         onChange={e => setFilterDate(e.target.value)}
@@ -151,7 +152,7 @@ export default function TransactionsPage() {
                                     <p>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</p>
                                 </div>
                                 <div className="flex justify-between items-center text-sm mt-2">
-                                    <span className="text-muted-foreground truncate">{t.buyerName || 'Anonymous'} / {t.rep}</span>
+                                    <span className="text-muted-foreground truncate">{t.buyerName || 'N/A'}</span>
                                     <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
                                 </div>
                             </div>
@@ -182,7 +183,7 @@ export default function TransactionsPage() {
                                         <TableRow key={t.id}>
                                             <TableCell className="whitespace-nowrap">{new Date(t.date).toLocaleDateString()}</TableCell>
                                             <TableCell className="whitespace-nowrap">{t.rep}</TableCell>
-                                            <TableCell className="max-w-xs">
+                                            <TableCell className="max-w-xs whitespace-normal">
                                                 {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
                                             </TableCell>
                                             <TableCell className="whitespace-nowrap">{t.buyerName || 'N/A'}</TableCell>
