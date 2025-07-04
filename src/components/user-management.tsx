@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { PlusCircle, Trash2 } from "lucide-react";
+import { PlusCircle, Trash2, Download } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
@@ -81,9 +81,65 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
     }
   };
 
+  const handleExport = () => {
+    if (users.length === 0) {
+      toast({
+        variant: 'destructive',
+        title: 'No Data to Export',
+        description: 'There are no users to export.',
+      });
+      return;
+    }
+
+    const escapeCsvField = (field: any): string => {
+      if (field === null || field === undefined) {
+        return '';
+      }
+      const stringField = String(field);
+      if (stringField.search(/("|,|\n)/g) >= 0) {
+        return `"${stringField.replace(/"/g, '""')}"`;
+      }
+      return stringField;
+    };
+
+    const headers = ['id', 'name', 'email', 'role', 'group'];
+    const csvRows = [
+      headers.join(','),
+      ...users.map(u => 
+        [
+          escapeCsvField(u.id),
+          escapeCsvField(u.name),
+          escapeCsvField(u.email),
+          escapeCsvField(u.role),
+          escapeCsvField(u.group || 'N/A'),
+        ].join(',')
+      )
+    ];
+
+    const csvContent = csvRows.join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', 'sanjeevika-users.csv');
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    toast({
+      title: 'Export Successful',
+      description: `${users.length} users have been exported to CSV.`,
+    });
+  };
+
   return (
     <div className="space-y-4">
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+            <Button size="sm" variant="outline" onClick={handleExport}>
+              <Download className="h-4 w-4 mr-2" />
+              Export Users
+            </Button>
              <Dialog open={isFormOpen} onOpenChange={setFormOpen}>
                 <DialogTrigger asChild>
                     <Button size="sm">
