@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -17,8 +18,15 @@ const GenerateSalesReportInputSchema = z.object({
 });
 export type GenerateSalesReportInput = z.infer<typeof GenerateSalesReportInputSchema>;
 
+const SalesChartDataItemSchema = z.object({
+    name: z.string().describe("The name of the product or category."),
+    value: z.number().describe("The corresponding sales value in rupees.")
+});
+
 const GenerateSalesReportOutputSchema = z.object({
-  report: z.string().describe('The generated sales report.'),
+  report: z.string().describe('A summary of key trends, insights, and recommendations based on the sales data.'),
+  chartData: z.array(SalesChartDataItemSchema).describe("Data for a bar chart summarizing sales, like top 5-7 selling products by revenue. Must not be empty."),
+  chartTitle: z.string().describe("A descriptive title for the chart, e.g., 'Top 5 Selling Products by Revenue'.")
 });
 export type GenerateSalesReportOutput = z.infer<typeof GenerateSalesReportOutputSchema>;
 
@@ -32,13 +40,17 @@ const prompt = ai.definePrompt({
   output: {schema: GenerateSalesReportOutputSchema},
   prompt: `You are an AI assistant that generates sales reports for different groups within a company.
 
-You will receive the group name and the sales data for that group. You will then generate a human-readable sales report that includes key trends, insights, and recommendations.
+You will receive the group name and the sales data for that group. The sales data contains all products and transactions.
 
-Group Name: {{{groupName}}}
-Sales Data: {{{salesData}}}
+Your task is to:
+1. Generate a human-readable sales report that includes key trends, insights, and recommendations.
+2. Extract and structure data suitable for a bar chart to visually summarize a key aspect of the sales. For example, you could show the top 5-7 selling products by revenue.
+3. Provide a clear title for the chart.
 
-Report:
-`,
+Focus on the data for the specified group: {{{groupName}}}
+Full Sales Data: {{{salesData}}}
+
+Generate the report, chart data, and chart title based on this information. The chartData array must not be empty.`,
 });
 
 const generateSalesReportFlow = ai.defineFlow(

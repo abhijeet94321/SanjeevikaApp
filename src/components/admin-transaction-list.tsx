@@ -137,7 +137,7 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                                 <TableCell className="whitespace-nowrap">{new Date(t.date).toLocaleDateString()}</TableCell>
                                 <TableCell><Badge variant="outline">{t.group}</Badge></TableCell>
                                 <TableCell className="whitespace-nowrap">{t.rep}</TableCell>
-                                <TableCell className="max-w-xs">
+                                <TableCell className="max-w-md whitespace-normal">
                                     {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
                                 </TableCell>
                                 <TableCell className="whitespace-nowrap">{t.buyerName || 'N/A'}</TableCell>
