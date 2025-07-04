@@ -1,14 +1,10 @@
+
 "use client";
 
 import React, { createContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-
-type User = {
-  name: string;
-  email: string;
-  role: 'admin' | 'representative';
-  group?: string;
-};
+import type { User } from '@/lib/data';
+import { getUserByEmail } from '@/lib/db';
 
 type AuthContextType = {
   user: User | null;
@@ -18,21 +14,6 @@ type AuthContextType = {
 };
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const MOCK_USERS = {
-  'admin@sanjeevika.com': { name: 'Admin User', role: 'admin' as const },
-  'rep1@sanjeevika.com': { name: 'David', role: 'representative' as const, group: 'Group 1' },
-  'rep2@sanjeevika.com': { name: 'Emily', role: 'representative' as const, group: 'Group 2' },
-  'rep3a@sanjeevika.com': { name: 'Alice', role: 'representative' as const, group: 'Group 3' },
-  'rep3b@sanjeevika.com': { name: 'Bob', role: 'representative' as const, group: 'Group 3' },
-  'rep4@sanjeevika.com': { name: 'Frank', role: 'representative' as const, group: 'Group 4' },
-  'rep5@sanjeevika.com': { name: 'Grace', role: 'representative' as const, group: 'Group 5' },
-  'rep6@sanjeevika.com': { name: 'Henry', role: 'representative' as const, group: 'Group 6' },
-  'rep7@sanjeevika.com': { name: 'Ivy', role: 'representative' as const, group: 'Group 7' },
-  'rep8@sanjeevika.com': { name: 'Jack', role: 'representative' as const, group: 'Group 8' },
-  'rep9@sanjeevika.com': { name: 'Kate', role: 'representative' as const, group: 'Group 9' },
-  'rep10@sanjeevika.com': { name: 'Leo', role: 'representative' as const, group: 'Group 10' },
-};
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -56,20 +37,39 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   
   const login = async (email: string, pass: string): Promise<boolean> => {
     setLoading(true);
-    const mockUserData = MOCK_USERS[email as keyof typeof MOCK_USERS];
-    if (mockUserData && pass === 'password') {
-      const userData: User = { ...mockUserData, email };
-      setUser(userData);
-      localStorage.setItem('sanjeevika-user', JSON.stringify(userData));
-      setLoading(false);
-      if (userData.role === 'admin') {
-        router.push('/admin/dashboard');
-      } else {
-        router.push('/dashboard');
+
+    try {
+      // Default admin bootstrap
+      if (email === 'admin@sanjeevika.com' && pass === 'password') {
+        const dbUser = await getUserByEmail(email);
+        if (!dbUser) {
+            const adminUser: User = { id:'admin', name: 'Admin User', email, role: 'admin' };
+            setUser(adminUser);
+            localStorage.setItem('sanjeevika-user', JSON.stringify(adminUser));
+            router.push('/admin/dashboard');
+            return true;
+        }
       }
-      return true;
+
+      const dbUser = await getUserByEmail(email);
+      if (dbUser && dbUser.password === pass) {
+        const { password, ...userToStore } = dbUser;
+        setUser(userToStore);
+        localStorage.setItem('sanjeevika-user', JSON.stringify(userToStore));
+        
+        if (userToStore.role === 'admin') {
+          router.push('/admin/dashboard');
+        } else {
+          router.push('/dashboard');
+        }
+        return true;
+      }
+    } catch (error) {
+        console.error("Login error:", error);
+    } finally {
+        setLoading(false);
     }
-    setLoading(false);
+
     return false;
   };
 

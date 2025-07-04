@@ -1,3 +1,4 @@
+
 export type Product = {
   id: string;
   name: string;
@@ -17,6 +18,16 @@ export type Transaction = {
   rep: string;
   group: string;
 };
+
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+  password?: string; // Password should not be stored on the client
+  role: 'admin' | 'representative';
+  group?: string;
+};
+
 
 // This data is no longer used as the primary source.
 // It is now fetched from Firebase Firestore.

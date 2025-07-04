@@ -1,3 +1,4 @@
+
 import { LoginForm } from "@/components/login-form";
 import { Logo } from "@/components/logo";
 
@@ -10,11 +11,11 @@ export default function LoginPage() {
         </div>
         <LoginForm />
         <p className="mt-4 text-center text-sm text-muted-foreground">
-            Hint: Use password 'password' for all users.
-            <br/>
-            Admin: admin@sanjeevika.com
-            <br/>
-            Reps: rep3a@sanjeevika.com or rep3b@sanjeevika.com for Group 3.
+            Default admin credentials:
+            <br />
+            Email: <span className="font-semibold">admin@sanjeevika.com</span>
+            <br />
+            Password: <span className="font-semibold">password</span>
         </p>
       </div>
     </div>

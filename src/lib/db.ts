@@ -1,5 +1,5 @@
 
-import type { Product, Transaction } from './data';
+import type { Product, Transaction, User } from './data';
 import { db } from './firebase';
 import { 
   collection, 
@@ -13,11 +13,14 @@ import {
   query,
   orderBy,
   writeBatch,
-  onSnapshot
+  onSnapshot,
+  where,
+  limit
 } from 'firebase/firestore';
 
 const PRODUCTS_COLLECTION = 'products';
 const TRANSACTIONS_COLLECTION = 'transactions';
+const USERS_COLLECTION = 'users';
 
 // Product functions
 export const getProducts = async (): Promise<Product[]> => {
@@ -172,6 +175,50 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
     });
 };
 
+// User functions
+export const getUsers = async (): Promise<User[]> => {
+  const usersCol = collection(db, USERS_COLLECTION);
+  const userSnapshot = await getDocs(query(usersCol, orderBy('name', 'asc')));
+  // Note: We deliberately don't return passwords to the client here.
+  const userList = userSnapshot.docs.map(doc => {
+    const { password, ...userData } = doc.data();
+    return { id: doc.id, ...userData } as User;
+  });
+  return userList;
+};
+
+export const getUserByEmail = async (email: string): Promise<User | null> => {
+    const usersCol = collection(db, USERS_COLLECTION);
+    const q = query(usersCol, where("email", "==", email), limit(1));
+    const userSnapshot = await getDocs(q);
+
+    if (userSnapshot.empty) {
+        return null;
+    }
+    const userDoc = userSnapshot.docs[0];
+    return { id: userDoc.id, ...userDoc.data() } as User;
+};
+
+export const addUser = async (userData: Omit<User, 'id'>): Promise<User> => {
+    if (!userData.email || !userData.password) {
+        throw new Error("Email and password are required.");
+    }
+    const existingUser = await getUserByEmail(userData.email);
+    if (existingUser) {
+        throw new Error("A user with this email already exists.");
+    }
+    const usersCol = collection(db, USERS_COLLECTION);
+    const docRef = await addDoc(usersCol, userData);
+    const { password, ...newUser } = userData;
+    return { id: docRef.id, ...newUser };
+};
+
+export const deleteUser = async (userId: string): Promise<void> => {
+    const userDoc = doc(db, USERS_COLLECTION, userId);
+    await deleteDoc(userDoc);
+};
+
+
 // Real-time listener functions
 export const listenToProducts = (callback: (products: Product[]) => void) => {
   const productsCol = collection(db, PRODUCTS_COLLECTION);
@@ -181,6 +228,7 @@ export const listenToProducts = (callback: (products: Product[]) => void) => {
     callback(productList);
   }, (error) => {
     console.error("Error listening to products:", error);
+    // You could add a toast notification here to inform the user
   });
   return unsubscribe;
 };
@@ -200,6 +248,7 @@ export const listenToTransactions = (callback: (transactions: Transaction[]) => 
     callback(transactionList);
   }, (error) => {
     console.error("Error listening to transactions:", error);
+    // You could add a toast notification here to inform the user
   });
   return unsubscribe;
 };
