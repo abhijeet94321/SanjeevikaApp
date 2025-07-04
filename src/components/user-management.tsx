@@ -40,7 +40,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { Badge } from "./ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
-export function UserManagement({ initialUsers, onDataChange }: { initialUsers: User[], onDataChange: () => Promise<void> }) {
+export function UserManagement({ initialUsers, onDataChange, groups }: { initialUsers: User[], onDataChange: () => Promise<void>, groups: string[] }) {
   const [users, setUsers] = React.useState<User[]>(initialUsers);
   const [isFormOpen, setFormOpen] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -95,6 +95,7 @@ export function UserManagement({ initialUsers, onDataChange }: { initialUsers: U
                     onClose={() => setFormOpen(false)}
                     isSubmitting={isSubmitting}
                     users={users}
+                    groups={groups}
                 />
             </Dialog>
         </div>
@@ -157,7 +158,7 @@ export function UserManagement({ initialUsers, onDataChange }: { initialUsers: U
   );
 }
 
-function UserForm({ onSubmit, onClose, isSubmitting, users }: { onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean, users: User[] }) {
+function UserForm({ onSubmit, onClose, isSubmitting, users, groups }: { onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean, users: User[], groups: string[] }) {
     const [name, setName] = React.useState('');
     const [email, setEmail] = React.useState('');
     const [password, setPassword] = React.useState('');
@@ -215,7 +216,16 @@ function UserForm({ onSubmit, onClose, isSubmitting, users }: { onSubmit: (data:
                     </div>
                      <div className="space-y-2">
                         <Label htmlFor="group">Group</Label>
-                        <Input id="group" value={group} onChange={e => setGroup(e.target.value)} disabled={isSubmitting || role === 'admin'} required={role === 'representative'} />
+                        <Select value={group} onValueChange={setGroup} disabled={isSubmitting || role === 'admin'} required={role === 'representative'}>
+                            <SelectTrigger id="group" disabled={isSubmitting || role === 'admin'}>
+                                <SelectValue placeholder="Select a group" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {groups.map(g => (
+                                    <SelectItem key={g} value={g}>{g}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </div>
                 </div>
                 {error && <p className="text-sm text-destructive">{error}</p>}
