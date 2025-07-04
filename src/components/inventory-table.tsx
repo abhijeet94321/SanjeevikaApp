@@ -19,7 +19,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ArrowUpDown, Download, Upload, Trash2 } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ArrowUpDown, Download, Upload, Trash2, Search } from "lucide-react";
 import { StockIndicator } from "./stock-indicator";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -110,6 +110,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
   const [selectedRows, setSelectedRows] = React.useState<string[]>([]);
   const [isDeleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
   const [filterGroup, setFilterGroup] = React.useState('all');
+  const [searchQuery, setSearchQuery] = React.useState('');
 
 
   React.useEffect(() => {
@@ -129,7 +130,9 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
 
   const sortedAndFilteredProducts = React.useMemo(() => {
     const filtered = products.filter(p => {
-        return filterGroup === 'all' || p.group === filterGroup;
+        const groupMatch = filterGroup === 'all' || p.group === filterGroup;
+        const searchMatch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
+        return groupMatch && searchMatch;
     });
 
     if (!sortKey) return filtered;
@@ -143,7 +146,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
       if (aValue > bValue) return sortDirection === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [products, sortKey, sortDirection, filterGroup]);
+  }, [products, sortKey, sortDirection, filterGroup, searchQuery]);
 
   const handleAddOrEditProduct = async (productFormData: { name: string, group: string, stock: number, price: number }) => {
     setIsSubmitting(true);
@@ -218,7 +221,6 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
     const filename = filterGroup === 'all'
         ? 'sanjeevika-inventory.csv'
         : `sanjeevika-inventory-${filterGroup.toLowerCase().replace(/\s+/g, '-')}.csv`;
@@ -360,9 +362,18 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
   return (
     <div>
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-4">
-            <div className="flex gap-4">
+            <div className="flex flex-col sm:flex-row gap-4">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input
+                      placeholder="Search products..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full sm:w-[250px] pl-9"
+                  />
+                </div>
                 <Select value={filterGroup} onValueChange={setFilterGroup}>
-                    <SelectTrigger className="w-[180px]">
+                    <SelectTrigger className="w-full sm:w-[180px]">
                         <SelectValue placeholder="Filter by group..." />
                     </SelectTrigger>
                     <SelectContent>

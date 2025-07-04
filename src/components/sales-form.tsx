@@ -11,7 +11,7 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-import { Calendar as CalendarIcon, Trash2, Download } from 'lucide-react';
+import { Calendar as CalendarIcon, Trash2, Download, Search } from 'lucide-react';
 import Image from 'next/image';
 import { listenToProducts, addTransaction } from '@/lib/db';
 import { ScrollArea } from './ui/scroll-area';
@@ -38,6 +38,7 @@ export function SalesForm() {
   const [isQrOpen, setQrOpen] = React.useState(false);
   const [onlinePaymentSuccess, setOnlinePaymentSuccess] = React.useState(false);
   const [isProcessing, setIsProcessing] = React.useState(false);
+  const [searchQuery, setSearchQuery] = React.useState('');
   
   React.useEffect(() => {
     setLoadingProducts(true);
@@ -50,6 +51,10 @@ export function SalesForm() {
   }, []);
 
   const availableProducts = user ? products.filter(p => p.group === user.group) : [];
+
+  const searchedProducts = availableProducts.filter(p =>
+    p.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
   const addToCart = (productId: string) => {
     const product = availableProducts.find(p => p.id === productId);
@@ -183,7 +188,6 @@ export function SalesForm() {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
     const filename = `sanjeevika-inventory-${user?.group?.toLowerCase().replace(/\s+/g, '-')}.csv`;
     link.setAttribute('download', filename);
     link.style.visibility = 'hidden';
@@ -210,6 +214,17 @@ export function SalesForm() {
                   Export Inventory
                 </Button>
               </div>
+              <div className="pt-4">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input 
+                    placeholder="Search products..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-9"
+                  />
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
                {loadingProducts ? (
@@ -217,9 +232,9 @@ export function SalesForm() {
                    <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
                  </div>
                ) : (
-                <ScrollArea className="h-[45vh] lg:h-[calc(100vh-19rem)]">
+                <ScrollArea className="h-[45vh] lg:h-[calc(100vh-23rem)]">
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4 pr-4">
-                      {availableProducts.map(p => (
+                      {searchedProducts.map(p => (
                           <Card key={p.id} className="flex flex-col">
                               <CardHeader className="p-3 flex-grow">
                                   <div className='min-h-[2.5rem]'>
