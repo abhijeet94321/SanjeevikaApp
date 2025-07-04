@@ -151,7 +151,7 @@ export default function TransactionsPage() {
                                     <p className="truncate">{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</p>
                                 </div>
                                 <div className="flex justify-between items-center text-sm mt-2">
-                                    <span className="text-muted-foreground">{t.buyerName || 'Anonymous'}</span>
+                                    <span className="text-muted-foreground truncate">{t.buyerName || 'Anonymous'} / {t.rep}</span>
                                     <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
                                 </div>
                             </div>
@@ -169,6 +169,7 @@ export default function TransactionsPage() {
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Date</TableHead>
+                                    <TableHead>Rep</TableHead>
                                     <TableHead>Items</TableHead>
                                     <TableHead>Buyer</TableHead>
                                     <TableHead>Payment</TableHead>
@@ -180,6 +181,7 @@ export default function TransactionsPage() {
                                     filteredTransactions.map(t => (
                                         <TableRow key={t.id}>
                                             <TableCell className="whitespace-nowrap">{new Date(t.date).toLocaleDateString()}</TableCell>
+                                            <TableCell className="whitespace-nowrap">{t.rep}</TableCell>
                                             <TableCell className="max-w-xs truncate">
                                                 {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
                                             </TableCell>
@@ -192,7 +194,7 @@ export default function TransactionsPage() {
                                     ))
                                 ) : (
                                     <TableRow>
-                                        <TableCell colSpan={5} className="h-24 text-center">
+                                        <TableCell colSpan={6} className="h-24 text-center">
                                             No transactions found.
                                         </TableCell>
                                     </TableRow>

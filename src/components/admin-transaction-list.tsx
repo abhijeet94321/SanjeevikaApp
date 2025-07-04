@@ -117,6 +117,7 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                             </TableHead>
                             <TableHead>Date</TableHead>
                             <TableHead>Group</TableHead>
+                            <TableHead>Rep</TableHead>
                             <TableHead>Items</TableHead>
                             <TableHead>Buyer</TableHead>
                             <TableHead>Payment</TableHead>
@@ -135,6 +136,7 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                                 </TableCell>
                                 <TableCell className="whitespace-nowrap">{new Date(t.date).toLocaleDateString()}</TableCell>
                                 <TableCell><Badge variant="outline">{t.group}</Badge></TableCell>
+                                <TableCell className="whitespace-nowrap">{t.rep}</TableCell>
                                 <TableCell className="max-w-xs truncate">
                                     {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
                                 </TableCell>

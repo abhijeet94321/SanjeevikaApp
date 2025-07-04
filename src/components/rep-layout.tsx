@@ -81,7 +81,7 @@ export function RepLayout({ children }: { children: React.ReactNode }) {
             <SidebarTrigger className="md:hidden" />
             <div className="flex-1">
               <h2 className="text-xl font-semibold truncate">
-                Welcome, {user.name}!
+                Welcome, {user.name}! ({user.group})
               </h2>
             </div>
             <FirebaseStatus />

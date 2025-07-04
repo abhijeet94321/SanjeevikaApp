@@ -14,7 +14,7 @@ export default function LoginPage() {
             <br/>
             Admin: admin@sanjeevika.com
             <br/>
-            Reps: rep1@sanjeevika.com, etc.
+            Reps: rep3a@sanjeevika.com or rep3b@sanjeevika.com for Group 3.
         </p>
       </div>
     </div>

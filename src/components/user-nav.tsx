@@ -21,19 +21,11 @@ export function UserNav() {
   }
 
   const getInitials = (name: string) => {
-    if (user.role === 'admin') {
-      return 'A';
-    }
-    if (user.role === 'representative' && user.group) {
-        // e.g. "Group 1" -> "G1"
-        const groupNumber = user.group.replace('Group ', 'G');
-        return groupNumber || user.group.substring(0,2).toUpperCase();
-    }
     const names = name.split(' ');
     if (names.length > 1) {
-      return `${names[0][0]}${names[names.length - 1][0]}`;
+      return `${names[0][0]}${names[names.length - 1][0]}`.toUpperCase();
     }
-    return name.substring(0, 2);
+    return name.substring(0, 2).toUpperCase();
   }
 
   return (

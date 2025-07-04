@@ -67,6 +67,7 @@ export default async function AdminDashboard() {
               <TableRow>
                 <TableHead>Date</TableHead>
                 <TableHead>Group</TableHead>
+                <TableHead>Rep</TableHead>
                 <TableHead>Items</TableHead>
                 <TableHead>Payment</TableHead>
                 <TableHead className="text-right">Total</TableHead>
@@ -79,6 +80,7 @@ export default async function AdminDashboard() {
                   <TableCell>
                     <Badge variant="outline">{t.group}</Badge>
                   </TableCell>
+                  <TableCell>{t.rep}</TableCell>
                   <TableCell>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</TableCell>
                   <TableCell>{t.paymentMethod}</TableCell>
                   <TableCell className="text-right">₹{t.total.toFixed(2)}</TableCell>
