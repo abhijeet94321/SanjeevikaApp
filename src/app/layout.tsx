@@ -6,6 +6,12 @@ import { Toaster } from "@/components/ui/toaster"
 export const metadata: Metadata = {
   title: 'Sanjeevika',
   description: 'Natural Wellbeing',
+  manifest: '/manifest.json',
+  icons: {
+    icon: '/icon.svg',
+    apple: '/icon.svg',
+  },
+  themeColor: '#5A7D5A',
 };
 
 export default function RootLayout({
