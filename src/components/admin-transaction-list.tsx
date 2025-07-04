@@ -81,8 +81,14 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-4">
                  <div className="flex flex-col sm:flex-row gap-4">
                     <Input 
-                        type="date"
+                        type="text"
                         placeholder="Select date"
+                        onFocus={(e) => (e.target.type = 'date')}
+                        onBlur={(e) => {
+                            if (!e.target.value) {
+                            e.target.type = 'text';
+                            }
+                        }}
                         className="w-full sm:w-auto"
                         value={filterDate}
                         onChange={e => setFilterDate(e.target.value)}
