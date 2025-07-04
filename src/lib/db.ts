@@ -15,7 +15,8 @@ import {
   writeBatch,
   onSnapshot,
   where,
-  limit
+  limit,
+  getDoc
 } from 'firebase/firestore';
 
 const PRODUCTS_COLLECTION = 'products';
@@ -197,6 +198,21 @@ export const getUserByEmail = async (email: string): Promise<User | null> => {
     }
     const userDoc = userSnapshot.docs[0];
     return { id: userDoc.id, ...userDoc.data() } as User;
+};
+
+export const getUserById = async (userId: string): Promise<User | null> => {
+    const userDocRef = doc(db, USERS_COLLECTION, userId);
+    const userDocSnap = await getDoc(userDocRef);
+
+    if (!userDocSnap.exists()) {
+        return null;
+    }
+    return { id: userDocSnap.id, ...userDocSnap.data() } as User;
+};
+
+export const updateUserSession = async (userId: string, sessionId: string | null): Promise<void> => {
+  const userDoc = doc(db, USERS_COLLECTION, userId);
+  await updateDoc(userDoc, { activeSessionId: sessionId });
 };
 
 export const addUser = async (userData: Omit<User, 'id'>): Promise<User> => {

@@ -26,6 +26,7 @@ export type User = {
   password?: string; // Password should not be stored on the client
   role: 'admin' | 'representative';
   group?: string;
+  activeSessionId?: string | null;
 };
 
 
