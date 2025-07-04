@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from 'react';
@@ -337,7 +336,7 @@ export function SalesForm() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-center p-4">
-            <Image src="https://firebasestudio-hosting.web.app/images/clx83j3c000003b6doyx1b0q4/user/clxdz0bvy00013b6d3q929m8x_0.png" alt="Scan to Pay QR Code" width={300} height={300} />
+            <Image src="/clxflwfq500013b6dekgp4zsn_0.png" alt="Scan to Pay QR Code" width={300} height={300} />
           </div>
           <Button onClick={handleQrPaymentSuccess} className="w-full" disabled={isProcessing}>
             {isProcessing ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Process Sale'}
