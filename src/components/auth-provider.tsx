@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { createContext, useState, useEffect, ReactNode, useCallback } from 'react';
+import React, { createContext, useState, useEffect, ReactNode, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import type { User } from '@/lib/data';
 import { getUserByEmail, getUserById, updateUserSession } from '@/lib/db';
@@ -24,15 +24,50 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
   const { toast } = useToast();
 
+  const logout = useCallback((isForced = false, message?: string) => {
+    // The user object from state might be stale if called from a long-running interval.
+    // However, its `id` is what we need to attempt a session update, which is a best-effort call.
+    if (user && user.id !== 'admin') {
+      updateUserSession(user.id, null).catch(err => console.error("Failed to clear session on logout (user may have been deleted).", err));
+    }
+    setUser(null);
+    setSessionId(null);
+    localStorage.removeItem('sanjeevika-user');
+    localStorage.removeItem('sanjeevika-session-id');
+    router.push('/login');
+
+    if (isForced) {
+        toast({
+            variant: "destructive",
+            title: "Session Time-out",
+            description: message || "You have been logged out.",
+        });
+    }
+  }, [user, router, toast]);
+  
+  // A ref to hold the latest logout function, avoiding stale closures in setInterval
+  const logoutRef = useRef(logout);
+  useEffect(() => {
+    logoutRef.current = logout;
+  }, [logout]);
+
+
   useEffect(() => {
     try {
       const storedUser = localStorage.getItem('sanjeevika-user');
       const storedSessionId = localStorage.getItem('sanjeevika-session-id');
       if (storedUser) {
         const parsedUser = JSON.parse(storedUser);
-        setUser(parsedUser);
-        if (parsedUser.id !== 'admin' && storedSessionId) {
-          setSessionId(storedSessionId);
+        // Ensure the stored user object is valid before setting it in state
+        if (parsedUser && parsedUser.id) {
+            setUser(parsedUser);
+            if (parsedUser.id !== 'admin' && storedSessionId) {
+                setSessionId(storedSessionId);
+            }
+        } else {
+             // Clear invalid data from storage
+            localStorage.removeItem('sanjeevika-user');
+            localStorage.removeItem('sanjeevika-session-id');
         }
       }
     } catch (error) {
@@ -87,25 +122,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return false;
   }, [router]);
 
-  const logout = useCallback((isForced = false, message?: string) => {
-    if (user && user.id !== 'admin') {
-      updateUserSession(user.id, null).catch(err => console.error("Failed to clear session on logout", err));
-    }
-    setUser(null);
-    setSessionId(null);
-    localStorage.removeItem('sanjeevika-user');
-    localStorage.removeItem('sanjeevika-session-id');
-    router.push('/login');
-
-    if (isForced) {
-        toast({
-            variant: "destructive",
-            title: "Session Time-out",
-            description: message || "You have been logged out.",
-        });
-    }
-  }, [user, router, toast]);
-
   useEffect(() => {
     if (!loading && !user && pathname !== '/login') {
       router.replace('/login');
@@ -119,18 +135,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       try {
         const dbUser = await getUserById(user.id);
         if (!dbUser) {
-          logout(true, "Your user account no longer exists. Please contact an administrator.");
+          logoutRef.current(true, "Your user account no longer exists. Please contact an administrator.");
         } else if (dbUser.activeSessionId !== sessionId) {
-          logout(true, "You have been logged out because another device signed in.");
+          logoutRef.current(true, "You have been logged out because another device signed in.");
         }
       } catch (error) {
         console.error("Session validation error:", error);
-        logout(true, "Your session is no longer valid."); // Also logout on error to be safe
+        logoutRef.current(true, "Your session is no longer valid.");
       }
     }, 15000); // Check every 15 seconds
 
     return () => clearInterval(intervalId);
-  }, [user, sessionId, logout]);
+  }, [user, sessionId]);
 
 
   return (
