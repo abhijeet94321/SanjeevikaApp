@@ -8,8 +8,8 @@ export const metadata: Metadata = {
   description: 'Natural Wellbeing',
   manifest: '/manifest.json',
   icons: {
-    icon: '/icon.svg',
-    apple: '/icon.svg',
+    icon: 'https://raw.githubusercontent.com/abhijeet94321/sanjeevika-assets/main/logo.png',
+    apple: 'https://raw.githubusercontent.com/abhijeet94321/sanjeevika-assets/main/logo.png',
   },
   themeColor: '#5A7D5A',
 };
