@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from 'react';
@@ -66,10 +67,19 @@ export function SalesForm() {
 
   const updateQuantity = (productId: string, quantity: number) => {
     const product = availableProducts.find(p => p.id === productId);
-    if (!product || quantity < 1 || quantity > product.stock) {
-      toast({ variant: 'destructive', title: "Invalid quantity or not enough stock" });
+    if (!product) return;
+
+    if (quantity < 0) {
+      toast({ variant: 'destructive', title: "Invalid quantity", description: "Quantity cannot be negative." });
       return;
     }
+
+    if (quantity > product.stock) {
+      toast({ variant: 'destructive', title: "Not enough stock", description: `Quantity has been set to the maximum available: ${product.stock}` });
+      setCart(cart.map(item => item.product.id === productId ? { ...item, quantity: product.stock } : item));
+      return;
+    }
+    
     setCart(cart.map(item => item.product.id === productId ? { ...item, quantity } : item));
   };
 
@@ -84,7 +94,9 @@ export function SalesForm() {
       try {
         const transactionPayload: Omit<Transaction, 'id'> = {
             date: saleDate.toISOString(),
-            items: cart.map(item => ({
+            items: cart
+              .filter(item => item.quantity > 0)
+              .map(item => ({
                 productId: item.product.id,
                 name: item.product.name,
                 quantity: item.quantity,
@@ -118,8 +130,8 @@ export function SalesForm() {
   }
 
   const handleProcessSale = async () => {
-    if (cart.length === 0) {
-      toast({ variant: 'destructive', title: "Cart is empty" });
+    if (cart.every(item => item.quantity <= 0)) {
+      toast({ variant: 'destructive', title: "Cart is empty", description: "Please add products with a quantity greater than 0." });
       return;
     }
 
@@ -258,8 +270,8 @@ export function SalesForm() {
                                       type="number" 
                                       className="w-16 h-8 text-center"
                                       value={item.quantity}
-                                      onChange={e => updateQuantity(item.product.id, parseInt(e.target.value))}
-                                      min={1}
+                                      onChange={e => updateQuantity(item.product.id, parseInt(e.target.value) || 0)}
+                                      min={0}
                                       max={item.product.stock}
                                   />
                                   <p className="w-20 font-medium text-right text-sm">₹{(item.product.price * item.quantity).toFixed(2)}</p>
