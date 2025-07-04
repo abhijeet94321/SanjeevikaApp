@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from 'react';
@@ -324,7 +323,9 @@ export function SalesForm() {
                             mode="single"
                             selected={saleDate}
                             onSelect={(date) => date && setSaleDate(date)}
-                            disabled={(date) => date > new Date()}
+                            disabled={(date) =>
+                                date > new Date() || date < new Date(new Date().setHours(0, 0, 0, 0))
+                            }
                             initialFocus
                         />
                         </PopoverContent>
