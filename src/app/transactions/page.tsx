@@ -1,3 +1,4 @@
+
 "use client";
 import * as React from 'react';
 import { useAuth } from '@/hooks/use-auth';
@@ -122,7 +123,7 @@ export default function TransactionsPage() {
                 <div className="flex flex-col sm:flex-row gap-4 mb-4">
                     <Input 
                         type="date"
-                        placeholder="Filter by date"
+                        placeholder="Select date"
                         className="w-full sm:w-auto"
                         value={filterDate}
                         onChange={e => setFilterDate(e.target.value)}

@@ -83,6 +83,7 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                  <div className="flex flex-col sm:flex-row gap-4">
                     <Input 
                         type="date"
+                        placeholder="Select date"
                         className="w-full sm:w-auto"
                         value={filterDate}
                         onChange={e => setFilterDate(e.target.value)}
