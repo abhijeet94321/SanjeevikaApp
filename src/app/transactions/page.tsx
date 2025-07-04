@@ -1,4 +1,3 @@
-
 "use client";
 import * as React from 'react';
 import { useAuth } from '@/hooks/use-auth';
@@ -99,14 +98,14 @@ export default function TransactionsPage() {
 
     if (loading) {
        return (
-        <div className="flex h-screen w-full items-center justify-center bg-background">
+        <div className="flex h-[calc(100vh-10rem)] w-full items-center justify-center bg-background">
             <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
         </div>
       );
     }
 
     return (
-        <Card className="flex flex-col h-full">
+        <Card>
             <CardHeader>
                 <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
                     <div>
@@ -119,7 +118,7 @@ export default function TransactionsPage() {
                     </Button>
                 </div>
             </CardHeader>
-            <CardContent className="flex flex-col flex-1 pt-6 min-h-0">
+            <CardContent>
                 <div className="flex flex-col sm:flex-row gap-4 mb-4">
                     <Input 
                         type="date"
@@ -140,7 +139,7 @@ export default function TransactionsPage() {
                     </Select>
                 </div>
 
-                <div className="flex-1 overflow-auto">
+                <div className="overflow-x-auto">
                     {/* Mobile Card List */}
                     <div className="space-y-2 md:hidden">
                         {filteredTransactions.map((t) => (
@@ -166,7 +165,7 @@ export default function TransactionsPage() {
                     </div>
 
                     {/* Desktop Table */}
-                    <div className="hidden md:block relative h-full rounded-md border">
+                    <div className="hidden md:block rounded-md border">
                         <Table>
                             <TableHeader>
                                 <TableRow>

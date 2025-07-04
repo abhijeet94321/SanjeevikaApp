@@ -1,4 +1,3 @@
-
 "use client";
 import * as React from 'react';
 import type { Transaction } from '@/lib/data';
@@ -105,7 +104,36 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                     </Button>
                 )}
             </div>
-            <div className="relative flex-1 overflow-auto rounded-md border">
+
+            {/* Mobile Card List */}
+            <div className="md:hidden space-y-2">
+                {filteredTransactions.map((t) => (
+                    <div key={t.id} className="rounded-lg border bg-card text-card-foreground p-3 space-y-2">
+                        <div className="flex justify-between items-start">
+                            <div className='space-y-1'>
+                                <p className="font-semibold">{new Date(t.date).toLocaleDateString()}</p>
+                                <Badge variant="outline">{t.group}</Badge>
+                            </div>
+                            <p className="font-bold text-lg">₹{t.total.toFixed(2)}</p>
+                        </div>
+                        <p className="text-sm text-muted-foreground break-words">
+                            {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
+                        </p>
+                        <div className="flex justify-between items-center text-sm">
+                            <span className="text-muted-foreground truncate">{t.rep} / {t.buyerName || 'N/A'}</span>
+                            <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
+                        </div>
+                    </div>
+                ))}
+                {filteredTransactions.length === 0 && (
+                    <div className="text-center text-muted-foreground py-8">
+                        No transactions found.
+                    </div>
+                )}
+            </div>
+            
+            {/* Desktop Table */}
+            <div className="relative hidden md:flex flex-1 flex-col overflow-auto rounded-md border">
                 <Table>
                     <TableHeader className="sticky top-0 z-10 bg-card">
                         <TableRow>
