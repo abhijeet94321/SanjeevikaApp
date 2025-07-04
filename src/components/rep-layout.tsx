@@ -7,7 +7,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, useSidebar } from '@/components/ui/sidebar';
 import { Logo } from '@/components/logo';
 import { UserNav } from '@/components/user-nav';
-import { Home, ShoppingCart, ListCollapse } from 'lucide-react';
+import { Home, ShoppingCart, ListCollapse, User } from 'lucide-react';
 import { FirebaseStatus } from './firebase-status';
 
 const RepNavMenu = () => {
@@ -38,6 +38,14 @@ const RepNavMenu = () => {
                 <Link href="/transactions" onClick={closeSidebar}>
                 <ListCollapse />
                 <span>Transactions</span>
+                </Link>
+            </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname.startsWith('/dashboard/profile')} tooltip="Profile">
+                <Link href="/dashboard/profile" onClick={closeSidebar}>
+                <User />
+                <span>Profile</span>
                 </Link>
             </SidebarMenuButton>
             </SidebarMenuItem>

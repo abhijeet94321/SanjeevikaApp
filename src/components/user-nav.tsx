@@ -1,4 +1,6 @@
+
 "use client"
+import Link from 'next/link';
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +30,8 @@ export function UserNav() {
     return name.substring(0, 2).toUpperCase();
   }
 
+  const profileUrl = user.role === 'admin' ? '/admin/profile' : '/dashboard/profile';
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -48,13 +52,15 @@ export function UserNav() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem>
-            <UserIcon className="mr-2 h-4 w-4" />
-            <span>Profile</span>
+          <DropdownMenuItem asChild>
+            <Link href={profileUrl}>
+              <UserIcon className="mr-2 h-4 w-4" />
+              <span>Profile</span>
+            </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={logout}>
+        <DropdownMenuItem onClick={() => logout()}>
           <LogOut className="mr-2 h-4 w-4" />
           <span>Log out</span>
         </DropdownMenuItem>
