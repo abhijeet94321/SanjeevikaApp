@@ -10,13 +10,6 @@ export default function LoginPage() {
             <Logo />
         </div>
         <LoginForm />
-        <p className="mt-4 text-center text-sm text-muted-foreground">
-            Default admin credentials:
-            <br />
-            Email: <span className="font-semibold">admin@sanjeevika.com</span>
-            <br />
-            Password: <span className="font-semibold">password</span>
-        </p>
       </div>
     </div>
   );
