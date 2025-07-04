@@ -336,7 +336,7 @@ export function SalesForm() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-center p-4">
-            <Image src="/111.png" alt="Scan to Pay QR Code" width={300} height={300} />
+            <Image src="https://firebasestudio-hosting.web.app/projects/sanjeevika-1/files/111.png" alt="Scan to Pay QR Code" width={300} height={300} />
           </div>
           <Button onClick={handleQrPaymentSuccess} className="w-full" disabled={isProcessing}>
             {isProcessing ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Process Sale'}
