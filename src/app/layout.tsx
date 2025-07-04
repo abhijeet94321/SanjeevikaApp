@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     icon: 'https://raw.githubusercontent.com/abhijeet94321/sanjeevika-assets/main/logo.png',
     apple: 'https://raw.githubusercontent.com/abhijeet94321/sanjeevika-assets/main/logo.png',
   },
-  themeColor: '#5A7D5A',
+  themeColor: '#7CB342',
 };
 
 export default function RootLayout({
