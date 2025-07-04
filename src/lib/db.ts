@@ -135,6 +135,32 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
   };
 };
 
+export const deleteTransaction = async (transactionId: string): Promise<void> => {
+    await runTransaction(db, async (firestoreTransaction) => {
+        const transactionRef = doc(db, TRANSACTIONS_COLLECTION, transactionId);
+        const transactionDoc = await firestoreTransaction.get(transactionRef);
+
+        if (!transactionDoc.exists()) {
+            throw new Error("Transaction not found.");
+        }
+
+        const transactionData = transactionDoc.data() as Omit<Transaction, 'id' | 'date'> & { date: Timestamp };
+
+        // Restore stock for each item in the transaction
+        for (const item of transactionData.items) {
+            const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
+            const productDoc = await firestoreTransaction.get(productRef);
+            if (productDoc.exists()) {
+                const currentStock = productDoc.data().stock;
+                firestoreTransaction.update(productRef, { stock: currentStock + item.quantity });
+            }
+        }
+
+        // Delete the transaction document
+        firestoreTransaction.delete(transactionRef);
+    });
+};
+
 export const deleteMultipleTransactions = async (transactionIds: string[]): Promise<void> => {
     if (transactionIds.length === 0) return;
 
