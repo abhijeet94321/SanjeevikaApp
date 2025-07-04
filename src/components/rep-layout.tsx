@@ -80,8 +80,8 @@ export function RepLayout({ children }: { children: React.ReactNode }) {
           <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4 sm:static sm:h-auto sm:border-0 sm:bg-transparent sm:px-6 sm:pt-4">
             <SidebarTrigger className="md:hidden" />
             <div className="flex-1">
-              <h2 className="text-xl font-semibold">
-                Welcome, {user.name}! {user.group && <span className="text-base text-muted-foreground">({user.group})</span>}
+              <h2 className="text-xl font-semibold truncate">
+                Welcome, {user.name}!
               </h2>
             </div>
             <FirebaseStatus />
