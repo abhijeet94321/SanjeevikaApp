@@ -8,7 +8,7 @@ import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader
 import { Logo } from '@/components/logo';
 import { UserNav } from '@/components/user-nav';
 import { Home, Package, Bot, History, Users } from 'lucide-react';
-import { FirebaseStatus } from '../firebase-status';
+import { FirebaseStatus } from '@/components/firebase-status';
 
 const AdminNavMenu = () => {
     const pathname = usePathname();
@@ -61,7 +61,7 @@ const AdminNavMenu = () => {
     );
 };
 
-export function AdminLayout({ children }: { children: React.ReactNode }) {
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
 
