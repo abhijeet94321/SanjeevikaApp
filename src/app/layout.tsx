@@ -1,4 +1,5 @@
-import type {Metadata} from 'next';
+
+import type {Metadata, Viewport} from 'next';
 import './globals.css';
 import { AuthProvider } from '@/components/auth-provider';
 import { Toaster } from "@/components/ui/toaster"
@@ -11,6 +12,9 @@ export const metadata: Metadata = {
     icon: 'https://raw.githubusercontent.com/abhijeet94321/sanjeevika-assets/main/logo.png',
     apple: 'https://raw.githubusercontent.com/abhijeet94321/sanjeevika-assets/main/logo.png',
   },
+};
+
+export const viewport: Viewport = {
   themeColor: '#7CB342',
 };
 
