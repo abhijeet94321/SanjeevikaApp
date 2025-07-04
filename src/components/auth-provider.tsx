@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { createContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import type { User } from '@/lib/data';
 import { getUserByEmail, getUserById, updateUserSession } from '@/lib/db';
@@ -11,7 +11,7 @@ type AuthContextType = {
   user: User | null;
   loading: boolean;
   login: (email: string, pass: string) => Promise<boolean>;
-  logout: (isForced?: boolean) => void;
+  logout: (isForced?: boolean, message?: string) => void;
 };
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -44,7 +44,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, []);
   
-  const login = async (email: string, pass: string): Promise<boolean> => {
+  const login = useCallback(async (email: string, pass: string): Promise<boolean> => {
     setLoading(true);
     try {
       // Default admin bootstrap
@@ -85,9 +85,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setLoading(false);
     }
     return false;
-  };
+  }, [router]);
 
-  const logout = (isForced = false) => {
+  const logout = useCallback((isForced = false, message?: string) => {
     if (user && user.id !== 'admin') {
       updateUserSession(user.id, null).catch(err => console.error("Failed to clear session on logout", err));
     }
@@ -100,11 +100,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (isForced) {
         toast({
             variant: "destructive",
-            title: "Session Expired",
-            description: "You have been logged out because another device signed in.",
+            title: "Session Time-out",
+            description: message || "You have been logged out.",
         });
     }
-  };
+  }, [user, router, toast]);
 
   useEffect(() => {
     if (!loading && !user && pathname !== '/login') {
@@ -118,12 +118,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const intervalId = setInterval(async () => {
       try {
         const dbUser = await getUserById(user.id);
-        if (!dbUser || dbUser.activeSessionId !== sessionId) {
-          logout(true);
+        if (!dbUser) {
+          logout(true, "Your user account no longer exists. Please contact an administrator.");
+        } else if (dbUser.activeSessionId !== sessionId) {
+          logout(true, "You have been logged out because another device signed in.");
         }
       } catch (error) {
         console.error("Session validation error:", error);
-        logout(true); // Also logout on error to be safe
+        logout(true, "Your session is no longer valid."); // Also logout on error to be safe
       }
     }, 15000); // Check every 15 seconds
 
