@@ -148,7 +148,7 @@ export default function TransactionsPage() {
                                     <span className="text-base">₹{t.total.toFixed(2)}</span>
                                 </div>
                                 <div className="text-sm text-muted-foreground mt-1">
-                                    <p className="truncate">{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</p>
+                                    <p>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</p>
                                 </div>
                                 <div className="flex justify-between items-center text-sm mt-2">
                                     <span className="text-muted-foreground truncate">{t.buyerName || 'Anonymous'} / {t.rep}</span>
@@ -182,7 +182,7 @@ export default function TransactionsPage() {
                                         <TableRow key={t.id}>
                                             <TableCell className="whitespace-nowrap">{new Date(t.date).toLocaleDateString()}</TableCell>
                                             <TableCell className="whitespace-nowrap">{t.rep}</TableCell>
-                                            <TableCell className="max-w-xs truncate">
+                                            <TableCell className="max-w-xs">
                                                 {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
                                             </TableCell>
                                             <TableCell className="whitespace-nowrap">{t.buyerName || 'N/A'}</TableCell>
