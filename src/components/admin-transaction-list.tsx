@@ -1,3 +1,4 @@
+
 "use client";
 import * as React from 'react';
 import type { Transaction } from '@/lib/data';
@@ -10,10 +11,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Calendar as CalendarIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Checkbox } from './ui/checkbox';
 import { deleteMultipleTransactions } from '@/lib/db';
@@ -27,12 +27,17 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Popover, PopoverTrigger, PopoverContent } from './ui/popover';
+import { Calendar } from './ui/calendar';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
+
 
 export function AdminTransactionList({ initialTransactions, onDataChange }: { initialTransactions: Transaction[], onDataChange: () => Promise<void> }) {
     const [transactions, setTransactions] = React.useState<Transaction[]>(initialTransactions);
     const [loading, setLoading] = React.useState(false);
     const [filterGroup, setFilterGroup] = React.useState('all');
-    const [filterDate, setFilterDate] = React.useState('');
+    const [filterDate, setFilterDate] = React.useState<Date | undefined>(undefined);
     const [selectedRows, setSelectedRows] = React.useState<string[]>([]);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
     const { toast } = useToast();
@@ -46,7 +51,7 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
 
     const filteredTransactions = transactions.filter(t => {
         const groupMatch = filterGroup === 'all' || t.group === filterGroup;
-        const dateMatch = !filterDate || new Date(t.date).toISOString().startsWith(filterDate);
+        const dateMatch = !filterDate || new Date(t.date).toISOString().startsWith(format(filterDate, 'yyyy-MM-dd'));
         return groupMatch && dateMatch;
     });
 
@@ -80,19 +85,28 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
         <div className="h-full flex flex-col">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-4">
                  <div className="flex flex-col sm:flex-row gap-4">
-                    <Input 
-                        type="text"
-                        placeholder="Select date"
-                        onFocus={(e) => (e.target.type = 'date')}
-                        onBlur={(e) => {
-                            if (!e.target.value) {
-                            e.target.type = 'text';
-                            }
-                        }}
-                        className="w-full sm:w-auto"
-                        value={filterDate}
-                        onChange={e => setFilterDate(e.target.value)}
-                    />
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button
+                                variant={"outline"}
+                                className={cn(
+                                    "w-full sm:w-auto justify-start text-left font-normal",
+                                    !filterDate && "text-muted-foreground"
+                                )}
+                            >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {filterDate ? format(filterDate, "PPP") : <span>Select date</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                            <Calendar
+                                mode="single"
+                                selected={filterDate}
+                                onSelect={setFilterDate}
+                                initialFocus
+                            />
+                        </PopoverContent>
+                    </Popover>
                     <Select value={filterGroup} onValueChange={setFilterGroup}>
                         <SelectTrigger className="w-full sm:w-[180px]">
                             <SelectValue placeholder="Filter by group..." />

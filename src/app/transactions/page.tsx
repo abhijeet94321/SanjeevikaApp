@@ -1,3 +1,4 @@
+
 "use client";
 import * as React from 'react';
 import { useAuth } from '@/hooks/use-auth';
@@ -6,18 +7,21 @@ import type { Transaction } from '@/lib/data';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Download } from 'lucide-react';
+import { Download, Calendar as CalendarIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
 
 export default function TransactionsPage() {
     const { user } = useAuth();
     const [transactions, setTransactions] = React.useState<Transaction[]>([]);
     const [loading, setLoading] = React.useState(true);
     const [filterPayment, setFilterPayment] = React.useState('all');
-    const [filterDate, setFilterDate] = React.useState('');
+    const [filterDate, setFilterDate] = React.useState<Date | undefined>(undefined);
     const { toast } = useToast();
     
     React.useEffect(() => {
@@ -34,7 +38,7 @@ export default function TransactionsPage() {
 
     const filteredTransactions = repTransactions.filter(t => {
         const paymentMatch = filterPayment === 'all' || t.paymentMethod === filterPayment;
-        const dateMatch = !filterDate || new Date(t.date).toLocaleDateString('en-CA') === filterDate;
+        const dateMatch = !filterDate || new Date(t.date).toLocaleDateString('en-CA') === format(filterDate, 'yyyy-MM-dd');
         return paymentMatch && dateMatch;
     });
 
@@ -120,19 +124,28 @@ export default function TransactionsPage() {
             </CardHeader>
             <CardContent>
                 <div className="flex flex-col sm:flex-row gap-4 mb-4">
-                    <Input 
-                        type="text"
-                        placeholder="Select date"
-                        onFocus={(e) => (e.target.type = 'date')}
-                        onBlur={(e) => {
-                            if (!e.target.value) {
-                                e.target.type = 'text';
-                            }
-                        }}
-                        className="w-full sm:w-auto"
-                        value={filterDate}
-                        onChange={e => setFilterDate(e.target.value)}
-                    />
+                     <Popover>
+                        <PopoverTrigger asChild>
+                            <Button
+                                variant={"outline"}
+                                className={cn(
+                                    "w-full sm:w-auto justify-start text-left font-normal",
+                                    !filterDate && "text-muted-foreground"
+                                )}
+                            >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {filterDate ? format(filterDate, "PPP") : <span>Select date</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                            <Calendar
+                                mode="single"
+                                selected={filterDate}
+                                onSelect={setFilterDate}
+                                initialFocus
+                            />
+                        </PopoverContent>
+                    </Popover>
                     <Select value={filterPayment} onValueChange={setFilterPayment}>
                         <SelectTrigger className="w-full sm:w-[180px]">
                             <SelectValue placeholder="Filter by payment..." />
