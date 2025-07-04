@@ -1,4 +1,3 @@
-
 "use client";
 import * as React from 'react';
 import Link from 'next/link';
@@ -81,7 +80,7 @@ export function RepLayout({ children }: { children: React.ReactNode }) {
             <SidebarTrigger className="md:hidden" />
             <div className="flex-1">
               <h2 className="text-xl font-semibold truncate">
-                Welcome, {user.name}! ({user.group})
+                Jay Maharaj Ji Ki
               </h2>
             </div>
             <FirebaseStatus />
