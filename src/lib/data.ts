@@ -27,6 +27,7 @@ export type User = {
   role: 'admin' | 'representative';
   group?: string;
   activeSessionId?: string | null;
+  isActive?: boolean;
 };
 
 

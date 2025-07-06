@@ -169,11 +169,12 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
         const transactionDocRefs = transactionIds.map(id => doc(db, TRANSACTIONS_COLLECTION, id));
 
         const transactionDocs = await Promise.all(transactionDocRefs.map(ref => firestoreTransaction.get(ref)));
-        const validTransactionDocs = transactionDocs.filter(doc => doc.exists());
+        
+        const validTransactionDocs = transactionDocs.filter(transactionDoc => transactionDoc.exists());
         if (validTransactionDocs.length === 0) return;
 
-        for (const doc of validTransactionDocs) {
-            const transactionData = doc.data() as Omit<Transaction, 'id' | 'date'> & { date: Timestamp };
+        for (const transactionDoc of validTransactionDocs) {
+            const transactionData = transactionDoc.data() as Omit<Transaction, 'id' | 'date'> & { date: Timestamp };
             for (const item of transactionData.items) {
                 const currentUpdate = productStockUpdates.get(item.productId) || 0;
                 productStockUpdates.set(item.productId, currentUpdate + item.quantity);
@@ -196,11 +197,12 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
             }
         }
 
-        for (const doc of validTransactionDocs) {
-            firestoreTransaction.delete(doc.ref);
+        for (const transactionDoc of validTransactionDocs) {
+            firestoreTransaction.delete(transactionDoc.ref);
         }
     });
 };
+
 
 // User functions
 export const getUsers = async (): Promise<User[]> => {
@@ -250,9 +252,15 @@ export const addUser = async (userData: Omit<User, 'id'>): Promise<User> => {
         throw new Error("A user with this email already exists.");
     }
     const usersCol = collection(db, USERS_COLLECTION);
-    const docRef = await addDoc(usersCol, userData);
-    const { password, ...newUser } = userData;
+    const dataToAdd = { ...userData, isActive: true };
+    const docRef = await addDoc(usersCol, dataToAdd);
+    const { password, ...newUser } = dataToAdd;
     return { id: docRef.id, ...newUser };
+};
+
+export const updateUser = async (userId: string, data: Partial<Omit<User, 'id'>>): Promise<void> => {
+    const userDoc = doc(db, USERS_COLLECTION, userId);
+    await updateDoc(userDoc, data);
 };
 
 export const deleteUser = async (userId: string): Promise<void> => {

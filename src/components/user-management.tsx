@@ -11,8 +11,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { PlusCircle, Trash2, Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { PlusCircle, Download } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
@@ -23,28 +23,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addUser, deleteUser } from "@/lib/db";
+import { addUser, updateUser, deleteUser } from "@/lib/db";
 import { useAuth } from "@/hooks/use-auth";
 import { Badge } from "./ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Switch } from "./ui/switch";
 
 export function UserManagement({ initialUsers, onDataChange, groups }: { initialUsers: User[], onDataChange: () => Promise<void>, groups: string[] }) {
   const [users, setUsers] = React.useState<User[]>(initialUsers);
   const [isFormOpen, setFormOpen] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [userToDelete, setUserToDelete] = React.useState<User | null>(null);
   const { user: currentUser } = useAuth();
   const { toast } = useToast();
 
@@ -66,21 +56,24 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
     }
   };
 
-  const handleDeleteUser = async () => {
-    if (!userToDelete) return;
+  const handleToggleUserStatus = async (userToUpdate: User) => {
     setIsSubmitting(true);
     try {
-      await deleteUser(userToDelete.id);
-      toast({ title: "User Deleted", description: "The user has been removed.", variant: 'destructive' });
-      await onDataChange();
-      setUserToDelete(null);
+        const newStatus = !(userToUpdate.isActive ?? true);
+        await updateUser(userToUpdate.id, { isActive: newStatus });
+        toast({
+            title: "User Status Updated",
+            description: `${userToUpdate.name}'s status has been set to ${newStatus ? 'active' : 'inactive'}.`
+        });
+        await onDataChange();
     } catch (error) {
-      toast({ title: "Error", description: "Could not delete the user.", variant: 'destructive' });
+        console.error("Failed to update user status:", error);
+        toast({ title: "Error", description: "Could not update the user's status.", variant: 'destructive' });
     } finally {
-      setIsSubmitting(false);
+        setIsSubmitting(false);
     }
   };
-
+  
   const handleExport = () => {
     if (users.length === 0) {
       toast({
@@ -102,7 +95,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
       return stringField;
     };
 
-    const headers = ['id', 'name', 'email', 'role', 'group'];
+    const headers = ['id', 'name', 'email', 'role', 'group', 'isActive'];
     const csvRows = [
       headers.join(','),
       ...users.map(u => 
@@ -112,6 +105,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
           escapeCsvField(u.email),
           escapeCsvField(u.role),
           escapeCsvField(u.group || 'N/A'),
+          escapeCsvField(u.isActive ?? true),
         ].join(',')
       )
     ];
@@ -163,7 +157,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
               <TableHead>Email</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Group</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="text-right">Status</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -174,42 +168,24 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
                 <TableCell><Badge variant={user.role === 'admin' ? 'default' : 'secondary'}>{user.role}</Badge></TableCell>
                 <TableCell>{user.group || 'N/A'}</TableCell>
                 <TableCell className="text-right">
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    onClick={() => setUserToDelete(user)}
-                    disabled={user.id === currentUser?.id || user.email === 'admin@sanjeevika.com'}
-                    aria-label="Delete user"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  <div className="flex items-center justify-end gap-2">
+                    <Label htmlFor={`status-${user.id}`} className="text-sm font-normal cursor-pointer">
+                      {user.isActive ?? true ? 'Active' : 'Inactive'}
+                    </Label>
+                    <Switch
+                      id={`status-${user.id}`}
+                      checked={user.isActive ?? true}
+                      onCheckedChange={() => handleToggleUserStatus(user)}
+                      disabled={isSubmitting || user.id === currentUser?.id || user.email === 'admin@sanjeevika.com'}
+                      aria-label={`Toggle status for ${user.name}`}
+                    />
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
-
-       <AlertDialog open={!!userToDelete} onOpenChange={(open) => !open && setUserToDelete(null)}>
-        <AlertDialogContent>
-            <AlertDialogHeader>
-                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                <AlertDialogDescription>
-                    This action cannot be undone. This will permanently delete the user account for <span className="font-bold">{userToDelete?.name}</span>.
-                </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel disabled={isSubmitting}>Cancel</AlertDialogCancel>
-                <AlertDialogAction 
-                    onClick={handleDeleteUser} 
-                    disabled={isSubmitting} 
-                    className={buttonVariants({ variant: "destructive" })}
-                >
-                    {isSubmitting ? 'Deleting...' : 'Delete'}
-                </AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-    </AlertDialog>
     </div>
   );
 }

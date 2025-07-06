@@ -86,7 +86,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (email === 'admin@sanjeevika.com' && pass === 'password') {
         const dbUser = await getUserByEmail(email);
         if (!dbUser) {
-            const adminUser: User = { id:'admin', name: 'Admin User', email, role: 'admin' };
+            const adminUser: User = { id:'admin', name: 'Admin User', email, role: 'admin', isActive: true };
             setUser(adminUser);
             setSessionId(null);
             localStorage.setItem('sanjeevika-user', JSON.stringify(adminUser));
@@ -98,6 +98,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       const dbUser = await getUserByEmail(email);
       if (dbUser && dbUser.password === pass) {
+        if (dbUser.isActive === false) {
+          toast({
+              variant: "destructive",
+              title: "Login Failed",
+              description: "Your account is inactive. Please contact an administrator.",
+          });
+          return false;
+        }
+
         const { password, ...userToStore } = dbUser;
         const newSessionId = crypto.randomUUID();
         await updateUserSession(dbUser.id, newSessionId);
@@ -120,7 +129,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setLoading(false);
     }
     return false;
-  }, [router]);
+  }, [router, toast]);
 
   useEffect(() => {
     if (!loading && !user && pathname !== '/login') {
@@ -136,6 +145,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const dbUser = await getUserById(user.id);
         if (!dbUser) {
           logoutRef.current(true, "Your user account no longer exists. Please contact an administrator.");
+        } else if (dbUser.isActive === false) {
+          logoutRef.current(true, "Your account has been deactivated. Please contact an administrator.");
         } else if (dbUser.activeSessionId !== sessionId) {
           logoutRef.current(true, "You have been logged out because another device signed in.");
         }
