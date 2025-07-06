@@ -11,22 +11,30 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { PlusCircle, Download, Edit } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { PlusCircle, Download, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addUser, updateUser } from "@/lib/db";
+import { addUser, updateUser, deleteUser } from "@/lib/db";
 import { useAuth } from "@/hooks/use-auth";
-import { Badge } from "./ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Switch } from "./ui/switch";
 
@@ -34,7 +42,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
   const [users, setUsers] = React.useState<User[]>(initialUsers);
   const [isFormOpen, setFormOpen] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [editingUser, setEditingUser] = React.useState<User | null>(null);
+  const [userToDelete, setUserToDelete] = React.useState<User | null>(null);
   const { user: currentUser } = useAuth();
   const { toast } = useToast();
 
@@ -42,39 +50,19 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
     setUsers(initialUsers);
   }, [initialUsers]);
 
-  const handleOpenForm = (user: User | null) => {
-    setEditingUser(user);
+  const handleOpenAddForm = () => {
     setFormOpen(true);
   };
   
   const handleCloseForm = () => {
     setFormOpen(false);
-    setEditingUser(null);
   }
 
-  const handleSaveUser = async (formData: any) => {
+  const handleAddUser = async (formData: any) => {
     setIsSubmitting(true);
     try {
-      if (editingUser) {
-        // Edit existing user
-        const dataToUpdate: Partial<User> = {
-          name: formData.name,
-          role: formData.role,
-          group: formData.group,
-        };
-        if (formData.password) {
-          dataToUpdate.password = formData.password;
-        }
-        if (editingUser.role !== formData.role) {
-          dataToUpdate.activeSessionId = null; // Force re-login
-        }
-        await updateUser(editingUser.id, dataToUpdate);
-        toast({ title: "User Updated", description: `${formData.name}'s details have been updated.` });
-      } else {
-        // Add new user
-        await addUser(formData);
-        toast({ title: "User Added", description: `${formData.name} has been successfully added.` });
-      }
+      await addUser(formData);
+      toast({ title: "User Added", description: `${formData.name} has been successfully added.` });
       await onDataChange();
       handleCloseForm();
     } catch (error: any) {
@@ -84,60 +72,67 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
     }
   };
 
-  const handleToggleUserStatus = async (userToUpdate: User) => {
+  const handleUserUpdate = async (userId: string, data: Partial<User>, successMessage: string) => {
     setIsSubmitting(true);
     try {
-        const newStatus = !(userToUpdate.isActive ?? true);
-        await updateUser(userToUpdate.id, { isActive: newStatus, activeSessionId: null });
-        toast({
-            title: "User Status Updated",
-            description: `${userToUpdate.name}'s status has been set to ${newStatus ? 'active' : 'inactive'}.`
-        });
-        await onDataChange();
+      await updateUser(userId, data);
+      toast({ title: "User Updated", description: successMessage });
+      await onDataChange();
     } catch (error) {
-        console.error("Failed to update user status:", error);
-        toast({ title: "Error", description: "Could not update the user's status.", variant: 'destructive' });
+      console.error(error);
+      toast({ title: "Error", description: "The update failed. Please try again.", variant: "destructive" });
     } finally {
-        setIsSubmitting(false);
+      setIsSubmitting(false);
+    }
+  };
+  
+  const handleRoleChange = async (user: User, newRole: User['role']) => {
+    if (user.role === newRole) return;
+    const data: Partial<User> = { role: newRole, activeSessionId: null };
+    if (newRole === 'admin') {
+      data.group = '';
+    }
+    await handleUserUpdate(user.id, data, `${user.name}'s role has been changed to ${newRole}.`);
+  };
+  
+  const handleGroupChange = async (user: User, newGroup: string) => {
+    if (user.group === newGroup || user.role === 'admin') return;
+    await handleUserUpdate(user.id, { group: newGroup }, `${user.name}'s group has been changed.`);
+  };
+
+  const handleToggleUserStatus = async (userToUpdate: User) => {
+    const newStatus = !(userToUpdate.isActive ?? true);
+    await handleUserUpdate(userToUpdate.id, { isActive: newStatus, activeSessionId: null }, `${userToUpdate.name}'s status has been set to ${newStatus ? 'active' : 'inactive'}.`);
+  };
+  
+  const handleDeleteConfirmed = async () => {
+    if (!userToDelete) return;
+    setIsSubmitting(true);
+    try {
+      await deleteUser(userToDelete.id);
+      toast({ title: "User Deleted", description: `${userToDelete.name} has been removed.`, variant: 'destructive' });
+      setUserToDelete(null);
+      await onDataChange();
+    } catch (error) {
+      console.error("Failed to delete user:", error);
+      toast({ title: "Error", description: "Could not delete the user.", variant: 'destructive' });
+    } finally {
+      setIsSubmitting(false);
     }
   };
   
   const handleExport = () => {
     if (users.length === 0) {
-      toast({
-        variant: 'destructive',
-        title: 'No Data to Export',
-        description: 'There are no users to export.',
-      });
+      toast({ variant: 'destructive', title: 'No Data to Export', description: 'There are no users to export.' });
       return;
     }
-
-    const escapeCsvField = (field: any): string => {
-      if (field === null || field === undefined) {
-        return '';
-      }
-      const stringField = String(field);
-      if (stringField.search(/("|,|\n)/g) >= 0) {
-        return `"${stringField.replace(/"/g, '""')}"`;
-      }
-      return stringField;
-    };
-
     const headers = ['id', 'name', 'email', 'role', 'group', 'isActive'];
     const csvRows = [
       headers.join(','),
       ...users.map(u => 
-        [
-          escapeCsvField(u.id),
-          escapeCsvField(u.name),
-          escapeCsvField(u.email),
-          escapeCsvField(u.role),
-          escapeCsvField(u.group || 'N/A'),
-          escapeCsvField(u.isActive ?? true),
-        ].join(',')
+        [u.id, `"${u.name}"`, u.email, u.role, u.group || 'N/A', u.isActive ?? true].join(',')
       )
     ];
-
     const csvContent = csvRows.join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
@@ -148,11 +143,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-
-    toast({
-      title: 'Export Successful',
-      description: `${users.length} users have been exported to CSV.`,
-    });
+    toast({ title: 'Export Successful', description: `${users.length} users have been exported to CSV.` });
   };
 
   return (
@@ -162,7 +153,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
               <Download className="h-4 w-4 mr-2" />
               Export Users
             </Button>
-            <Button size="sm" onClick={() => handleOpenForm(null)}>
+            <Button size="sm" onClick={handleOpenAddForm}>
                 <PlusCircle className="h-4 w-4 mr-2" /> Add User
             </Button>
         </div>
@@ -183,8 +174,40 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
               <TableRow key={user.id}>
                 <TableCell className="font-medium">{user.name}</TableCell>
                 <TableCell>{user.email}</TableCell>
-                <TableCell><Badge variant={user.role === 'admin' ? 'default' : 'secondary'}>{user.role}</Badge></TableCell>
-                <TableCell>{user.group || 'N/A'}</TableCell>
+                <TableCell>
+                  <Select 
+                    value={user.role} 
+                    onValueChange={(newRole) => handleRoleChange(user, newRole as User['role'])}
+                    disabled={isSubmitting || user.id === currentUser?.id || user.email === 'admin@sanjeevika.com'}
+                  >
+                    <SelectTrigger className="w-[150px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="representative">Representative</SelectItem>
+                      <SelectItem value="admin">Admin</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </TableCell>
+                <TableCell>
+                  <Select
+                    value={user.group || ''}
+                    onValueChange={(newGroup) => handleGroupChange(user, newGroup)}
+                    disabled={isSubmitting || user.role === 'admin'}
+                  >
+                    <SelectTrigger className="w-[150px]">
+                      <SelectValue placeholder="N/A" />
+                    </SelectTrigger>
+                    <SelectContent>
+                       <SelectItem value="">
+                          None
+                        </SelectItem>
+                      {groups.map(g => (
+                        <SelectItem key={g} value={g}>{g}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </TableCell>
                 <TableCell>
                   <div className="flex items-center justify-start gap-2">
                     <Switch
@@ -194,20 +217,16 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
                       disabled={isSubmitting || user.id === currentUser?.id || user.email === 'admin@sanjeevika.com'}
                       aria-label={`Toggle status for ${user.name}`}
                     />
-                    <Label htmlFor={`status-${user.id}`} className="text-sm font-normal cursor-pointer">
-                      {user.isActive ?? true ? 'Active' : 'Inactive'}
-                    </Label>
                   </div>
                 </TableCell>
                 <TableCell className="text-right">
                     <Button 
                         variant="ghost" 
-                        size="sm" 
-                        onClick={() => handleOpenForm(user)}
-                        disabled={isSubmitting || user.email === 'admin@sanjeevika.com'}
+                        size="icon" 
+                        onClick={() => setUserToDelete(user)}
+                        disabled={isSubmitting || user.id === currentUser?.id || user.email === 'admin@sanjeevika.com'}
                     >
-                        <Edit className="h-4 w-4 mr-2" />
-                        Edit
+                        <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                 </TableCell>
               </TableRow>
@@ -217,31 +236,50 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
       </div>
        <Dialog open={isFormOpen} onOpenChange={setFormOpen}>
             <UserForm 
-                key={editingUser?.id || 'new-user'}
-                user={editingUser}
-                onSave={handleSaveUser}
+                key={'new-user'}
+                onSave={handleAddUser}
                 onClose={handleCloseForm}
                 isSubmitting={isSubmitting}
                 users={users}
                 groups={groups}
             />
         </Dialog>
+        <AlertDialog open={!!userToDelete} onOpenChange={(open) => !open && setUserToDelete(null)}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        This action cannot be undone. This will permanently delete the user {userToDelete?.name}.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel disabled={isSubmitting}>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                        onClick={handleDeleteConfirmed}
+                        disabled={isSubmitting}
+                        className={buttonVariants({ variant: "destructive" })}
+                    >
+                        {isSubmitting ? 'Deleting...' : 'Delete'}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     </div>
   );
 }
 
-function UserForm({ user, onSave, onClose, isSubmitting, users, groups }: { user: User | null, onSave: (data: any) => void, onClose: () => void, isSubmitting: boolean, users: User[], groups: string[] }) {
-    const [name, setName] = React.useState(user?.name || '');
-    const [email, setEmail] = React.useState(user?.email || '');
+function UserForm({ onSave, onClose, isSubmitting, users, groups }: { onSave: (data: any) => void, onClose: () => void, isSubmitting: boolean, users: User[], groups: string[] }) {
+    const [name, setName] = React.useState('');
+    const [email, setEmail] = React.useState('');
     const [password, setPassword] = React.useState('');
-    const [role, setRole] = React.useState<'admin' | 'representative'>(user?.role || 'representative');
-    const [group, setGroup] = React.useState(user?.group || '');
+    const [role, setRole] = React.useState<'admin' | 'representative'>('representative');
+    const [group, setGroup] = React.useState('');
     const [error, setError] = React.useState('');
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
-        if (!user && users.some(u => u.email === email)) {
+        if (users.some(u => u.email === email)) {
             setError('A user with this email already exists.');
             return;
         }
@@ -256,9 +294,9 @@ function UserForm({ user, onSave, onClose, isSubmitting, users, groups }: { user
     return (
         <DialogContent>
             <DialogHeader>
-                <DialogTitle>{user ? 'Edit User' : 'Add New User'}</DialogTitle>
+                <DialogTitle>Add New User</DialogTitle>
                 <DialogDescription>
-                  {user ? "Update the user's details." : "Fill in the details to create a new user account."}
+                  Fill in the details to create a new user account.
                 </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4 py-4">
@@ -268,11 +306,11 @@ function UserForm({ user, onSave, onClose, isSubmitting, users, groups }: { user
                 </div>
                  <div className="space-y-2">
                     <Label htmlFor="email">Email Address</Label>
-                    <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} required disabled={isSubmitting || !!user} />
+                    <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} required disabled={isSubmitting} />
                 </div>
                  <div className="space-y-2">
-                    <Label htmlFor="password">{user ? 'New Password (leave blank to keep current)' : 'Password'}</Label>
-                    <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} required={!user} disabled={isSubmitting} />
+                    <Label htmlFor="password">Password</Label>
+                    <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} required disabled={isSubmitting} />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
@@ -305,7 +343,7 @@ function UserForm({ user, onSave, onClose, isSubmitting, users, groups }: { user
                 <DialogFooter>
                     <Button variant="outline" type="button" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
                     <Button type="submit" disabled={isSubmitting}>
-                        {isSubmitting ? 'Saving...' : 'Save Changes'}
+                        {isSubmitting ? 'Saving...' : 'Add User'}
                     </Button>
                 </DialogFooter>
             </form>

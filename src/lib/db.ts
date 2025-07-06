@@ -167,8 +167,11 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
     await runTransaction(db, async (firestoreTransaction) => {
         const productStockUpdates = new Map<string, number>();
         const transactionDocRefs = transactionIds.map(id => doc(db, TRANSACTIONS_COLLECTION, id));
-
-        const transactionDocs = await Promise.all(transactionDocRefs.map(ref => firestoreTransaction.get(ref)));
+        
+        const transactionDocs: any[] = [];
+        for (const ref of transactionDocRefs) {
+            transactionDocs.push(await firestoreTransaction.get(ref));
+        }
         
         const validTransactionDocs = transactionDocs.filter(transactionDoc => transactionDoc.exists());
         if (validTransactionDocs.length === 0) return;
@@ -184,7 +187,12 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
         const productIds = Array.from(productStockUpdates.keys());
         if (productIds.length > 0) {
             const productRefs = productIds.map(id => doc(db, PRODUCTS_COLLECTION, id));
-            const productDocs = await Promise.all(productRefs.map(ref => firestoreTransaction.get(ref)));
+            
+            const productDocs: any[] = [];
+            for (const ref of productRefs) {
+                productDocs.push(await firestoreTransaction.get(ref));
+            }
+            
             const productDataMap = new Map(productDocs.filter(d => d.exists()).map(d => [d.id, d.data()]));
 
             for (const [productId, quantityToRestore] of productStockUpdates.entries()) {
