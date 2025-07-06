@@ -128,8 +128,16 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
             {/* Mobile Card List */}
             <div className="md:hidden space-y-2">
                 {filteredTransactions.map((t) => (
-                    <div key={t.id} className="rounded-lg border bg-card text-card-foreground p-3 space-y-2">
-                        <div className="flex justify-between items-start">
+                    <div key={t.id} className="rounded-lg border bg-card text-card-foreground p-3 space-y-2 relative" data-state={selectedRows.includes(t.id) ? "selected" : ""}>
+                        <div className="absolute top-3 right-3">
+                           <Checkbox
+                                checked={selectedRows.includes(t.id)}
+                                onCheckedChange={(checked) => handleSelectRow(t.id, !!checked)}
+                                aria-label="Select transaction"
+                                className="h-5 w-5"
+                            />
+                        </div>
+                        <div className="flex justify-between items-start pr-8">
                             <div className='space-y-1'>
                                 <p className="font-semibold">{new Date(t.date).toLocaleDateString()}</p>
                                 <Badge variant="outline">{t.group}</Badge>
