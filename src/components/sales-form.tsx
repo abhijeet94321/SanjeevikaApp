@@ -11,7 +11,7 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-import { Calendar as CalendarIcon, Trash2, Download, Search } from 'lucide-react';
+import { Calendar as CalendarIcon, Trash2, Download, Search, Minus, Plus } from 'lucide-react';
 import Image from 'next/image';
 import { listenToProducts, addTransaction } from '@/lib/db';
 import { ScrollArea } from './ui/scroll-area';
@@ -293,14 +293,38 @@ export function SalesForm() {
                                       <p className="font-medium text-sm">{item.product.name}</p>
                                       <p className="text-xs text-muted-foreground">₹{item.product.price.toFixed(2)}</p>
                                   </div>
-                                  <Input 
-                                      type="number" 
-                                      className="w-16 h-8 text-center"
+                                  
+                                  <div className="flex items-center border rounded-md">
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8"
+                                      onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
+                                      disabled={item.quantity <= 1}
+                                    >
+                                      <Minus className="h-4 w-4" />
+                                    </Button>
+                                    <Input
+                                      type="number"
+                                      className="w-12 h-8 text-center p-0 border-0 bg-transparent focus-visible:ring-0 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                       value={item.quantity}
-                                      onChange={e => updateQuantity(item.product.id, parseInt(e.target.value) || 0)}
+                                      onChange={(e) => updateQuantity(item.product.id, parseInt(e.target.value) || 0)}
                                       min={0}
                                       max={item.product.stock}
-                                  />
+                                    />
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8"
+                                      onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
+                                      disabled={item.quantity >= item.product.stock}
+                                    >
+                                      <Plus className="h-4 w-4" />
+                                    </Button>
+                                  </div>
+
                                   <p className="w-20 font-medium text-right text-sm">₹{(item.product.price * item.quantity).toFixed(2)}</p>
                                   <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeFromCart(item.product.id)}>
                                       <Trash2 className="h-4 w-4 text-destructive" />
