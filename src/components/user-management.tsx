@@ -97,8 +97,9 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
   };
   
   const handleGroupChange = async (user: User, newGroup: string) => {
-    if (user.group === newGroup || user.role === 'admin') return;
-    await handleUserUpdate(user.id, { group: newGroup }, `${user.name}'s group has been changed.`);
+    const groupToSet = newGroup === '_none_' ? '' : newGroup;
+    if ((user.group || '') === groupToSet || user.role === 'admin') return;
+    await handleUserUpdate(user.id, { group: groupToSet, activeSessionId: null }, `${user.name}'s group has been changed.`);
   };
 
   const handleToggleUserStatus = async (userToUpdate: User) => {
@@ -192,7 +193,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
                 </TableCell>
                 <TableCell>
                   <Select
-                    value={user.group || ''}
+                    value={user.group || '_none_'}
                     onValueChange={(newGroup) => handleGroupChange(user, newGroup)}
                     disabled={isSubmitting || user.role === 'admin'}
                   >
@@ -200,7 +201,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
                       <SelectValue placeholder="N/A" />
                     </SelectTrigger>
                     <SelectContent>
-                       <SelectItem value="">
+                       <SelectItem value="_none_">
                           None
                         </SelectItem>
                       {groups.map(g => (
@@ -288,7 +289,7 @@ function UserForm({ onSave, onClose, isSubmitting, users, groups }: { onSave: (d
             setError('A group is required for representatives.');
             return;
         }
-        const formData = { name, email, password, role, group: role === 'admin' ? '' : group };
+        const formData = { name, email, password, role, group: role === 'admin' ? '' : group, isActive: true };
         onSave(formData);
     };
 
