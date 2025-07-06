@@ -75,8 +75,7 @@ export function SalesForm() {
     if (!product) return;
 
     if (quantity < 0) {
-      toast({ variant: 'destructive', title: "Invalid quantity", description: "Quantity cannot be negative." });
-      return;
+      return; // Do nothing for negative values
     }
 
     if (quantity > product.stock) {
@@ -93,6 +92,22 @@ export function SalesForm() {
   };
   
   const total = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+
+  React.useEffect(() => {
+    if (paymentMethod === 'Online') {
+      if (total === 0) {
+        toast({
+          variant: 'destructive',
+          title: 'Cart is empty',
+          description: 'Please add items to your cart before selecting online payment.',
+        });
+        setPaymentMethod('Cash');
+      } else {
+        setOnlinePaymentSuccess(false);
+        setQrOpen(true);
+      }
+    }
+  }, [paymentMethod, total, toast]);
 
   const processSale = async (method: 'Cash' | 'Online') => {
       setIsProcessing(true);
@@ -121,10 +136,12 @@ export function SalesForm() {
 
         toast({ title: "Sale Processed!", description: `${method} sale of ₹${total.toFixed(2)} completed.` });
         
+        // Reset form state
         setCart([]);
         setBuyerName('');
         setSaleDate(new Date());
-        // No need to refetch products, the listener will do it automatically
+        setPaymentMethod('Cash');
+
       } catch (error) {
           console.error("Sale processing failed:", error);
           const errorMessage = error instanceof Error ? error.message : "An unknown error occurred.";
@@ -135,15 +152,11 @@ export function SalesForm() {
   }
 
   const handleProcessSale = async () => {
-    if (cart.every(item => item.quantity <= 0)) {
+    if (total === 0) {
       toast({ variant: 'destructive', title: "Cart is empty", description: "Please add products with a quantity greater than 0." });
       return;
     }
-
-    if (paymentMethod === 'Online') {
-      setOnlinePaymentSuccess(false);
-      setQrOpen(true);
-    } else {
+    if (paymentMethod === 'Cash') {
       await processSale('Cash');
     }
   };
@@ -156,9 +169,10 @@ export function SalesForm() {
 
   const handleQrDialogChange = (open: boolean) => {
     setQrOpen(open);
-    if (!open && paymentMethod === 'Online' && !onlinePaymentSuccess) {
+    if (!open && !onlinePaymentSuccess) {
+      // If dialog is closed without success, switch back to cash.
       setPaymentMethod('Cash');
-      toast({ title: "Payment Switched to Cash", description: "Online payment was cancelled. You can now process as a cash sale." });
+      toast({ title: "Payment Switched to Cash", description: "Online payment was cancelled." });
     }
   }
   
@@ -374,7 +388,7 @@ export function SalesForm() {
                </div>
               <div className="space-y-2">
                 <Label>Payment Method</Label>
-                <RadioGroup value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as any)} className="flex gap-4">
+                <RadioGroup value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as 'Cash' | 'Online')} className="flex gap-4">
                   <Label className="flex items-center gap-2 cursor-pointer"><RadioGroupItem value="Cash" /> Cash</Label>
                   <Label className="flex items-center gap-2 cursor-pointer"><RadioGroupItem value="Online" /> Online</Label>
                 </RadioGroup>
@@ -385,8 +399,16 @@ export function SalesForm() {
               </div>
             </CardContent>
             <CardFooter>
-              <Button className="w-full" onClick={handleProcessSale} disabled={cart.length === 0 || isProcessing}>
-                {isProcessing ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Process Sale'}
+              <Button 
+                className="w-full" 
+                onClick={handleProcessSale} 
+                disabled={total === 0 || isProcessing || paymentMethod === 'Online'}>
+                {isProcessing 
+                    ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> 
+                    : paymentMethod === 'Online' 
+                        ? 'Scan QR in Popup' 
+                        : 'Process Sale'
+                }
               </Button>
             </CardFooter>
           </Card>
@@ -404,7 +426,7 @@ export function SalesForm() {
             <Image src="https://github.com/abhijeet94321/sanjeevika-assets/raw/main/111.jpg" alt="Scan to Pay QR Code" width={300} height={300} />
           </div>
           <Button onClick={handleQrPaymentSuccess} className="w-full" disabled={isProcessing}>
-            {isProcessing ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Process Sale'}
+            {isProcessing ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Confirm Payment & Process Sale'}
           </Button>
         </DialogContent>
       </Dialog>
