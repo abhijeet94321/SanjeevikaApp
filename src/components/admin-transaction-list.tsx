@@ -31,6 +31,7 @@ import { Popover, PopoverTrigger, PopoverContent } from './ui/popover';
 import { Calendar } from './ui/calendar';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { Label } from './ui/label';
 
 
 export function AdminTransactionList({ initialTransactions, onDataChange }: { initialTransactions: Transaction[], onDataChange: () => Promise<void> }) {
@@ -127,6 +128,23 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
 
             {/* Mobile Card List */}
             <div className="md:hidden space-y-2">
+                {filteredTransactions.length > 0 && (
+                    <div className="flex items-center space-x-3 p-3 border rounded-lg bg-card text-card-foreground">
+                        <Checkbox
+                            id="select-all-mobile"
+                            checked={isAllSelected}
+                            onCheckedChange={(checked) => handleSelectAll(!!checked)}
+                            aria-label="Select all transactions on page"
+                            className="h-5 w-5"
+                        />
+                        <Label
+                            htmlFor="select-all-mobile"
+                            className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                        >
+                            Select All
+                        </Label>
+                    </div>
+                )}
                 {filteredTransactions.map((t) => (
                     <div key={t.id} className="rounded-lg border bg-card text-card-foreground p-3 space-y-2 relative" data-state={selectedRows.includes(t.id) ? "selected" : ""}>
                         <div className="absolute top-3 right-3">
