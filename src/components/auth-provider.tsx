@@ -97,32 +97,50 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
 
       const dbUser = await getUserByEmail(email);
-      if (dbUser && dbUser.password === pass) {
-        if (dbUser.isActive === false) {
-          toast({
-              variant: "destructive",
-              title: "Login Failed",
-              description: "Your account is inactive. Please contact an administrator.",
-          });
-          return false;
-        }
 
-        const { password, ...userToStore } = dbUser;
-        const newSessionId = crypto.randomUUID();
-        await updateUserSession(dbUser.id, newSessionId);
-
-        setUser(userToStore);
-        setSessionId(newSessionId);
-        localStorage.setItem('sanjeevika-user', JSON.stringify(userToStore));
-        localStorage.setItem('sanjeevika-session-id', newSessionId);
-        
-        if (userToStore.role === 'admin') {
-          router.push('/admin/dashboard');
-        } else {
-          router.push('/dashboard');
-        }
-        return true;
+      if (!dbUser) {
+        toast({
+          variant: "destructive",
+          title: "Login Failed",
+          description: "Invalid username or password.",
+        });
+        return false;
       }
+      
+      if (dbUser.isActive === false) {
+        toast({
+            variant: "destructive",
+            title: "Login Failed",
+            description: "Please reach out to Admin for access.",
+        });
+        return false;
+      }
+
+      if (dbUser.password !== pass) {
+        toast({
+          variant: "destructive",
+          title: "Login Failed",
+          description: "Invalid username or password.",
+        });
+        return false;
+      }
+
+      const { password, ...userToStore } = dbUser;
+      const newSessionId = crypto.randomUUID();
+      await updateUserSession(dbUser.id, newSessionId);
+
+      setUser(userToStore);
+      setSessionId(newSessionId);
+      localStorage.setItem('sanjeevika-user', JSON.stringify(userToStore));
+      localStorage.setItem('sanjeevika-session-id', newSessionId);
+      
+      if (userToStore.role === 'admin') {
+        router.push('/admin/dashboard');
+      } else {
+        router.push('/dashboard');
+      }
+      return true;
+
     } catch (error) {
         console.error("Login error:", error);
     } finally {
