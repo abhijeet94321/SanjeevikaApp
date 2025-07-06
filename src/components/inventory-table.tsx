@@ -204,17 +204,28 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     }
   };
   
+  const escapeCsvField = (field: any): string => {
+    if (field === null || field === undefined) {
+        return '';
+    }
+    const stringField = String(field);
+    if (stringField.search(/("|,|\n)/g) >= 0) {
+        return `"${stringField.replace(/"/g, '""')}"`;
+    }
+    return stringField;
+  };
+
   const handleExportClick = () => {
     const headers = ['id', 'name', 'group', 'stock', 'stockReceived', 'price'];
     const csvRows = [
         headers.join(','),
         ...sortedAndFilteredProducts.map(p => [
-            p.id, 
-            `"${p.name.replace(/"/g, '""')}"`, 
-            p.group, 
-            p.stock, 
-            p.stockReceived, 
-            p.price
+            escapeCsvField(p.id), 
+            escapeCsvField(p.name), 
+            escapeCsvField(p.group), 
+            escapeCsvField(p.stock), 
+            escapeCsvField(p.stockReceived), 
+            escapeCsvField(p.price)
         ].join(','))
     ];
     const csvContent = csvRows.join('\n');
@@ -224,6 +235,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     const filename = filterGroup === 'all'
         ? 'sanjeevika-inventory.csv'
         : `sanjeevika-inventory-${filterGroup.toLowerCase().replace(/\s+/g, '-')}.csv`;
+    link.setAttribute('href', url);
     link.setAttribute('download', filename);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);

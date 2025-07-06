@@ -161,6 +161,17 @@ export function SalesForm() {
       toast({ title: "Payment Switched to Cash", description: "Online payment was cancelled. You can now process as a cash sale." });
     }
   }
+  
+  const escapeCsvField = (field: any): string => {
+    if (field === null || field === undefined) {
+        return '';
+    }
+    const stringField = String(field);
+    if (stringField.search(/("|,|\n)/g) >= 0) {
+        return `"${stringField.replace(/"/g, '""')}"`;
+    }
+    return stringField;
+  };
 
   const handleExportInventory = () => {
     if (availableProducts.length === 0) {
@@ -176,11 +187,11 @@ export function SalesForm() {
     const csvRows = [
         headers.join(','),
         ...availableProducts.map(p => [
-            p.id, 
-            `"${p.name.replace(/"/g, '""')}"`, 
-            p.group, 
-            p.stock, 
-            p.price
+            escapeCsvField(p.id), 
+            escapeCsvField(p.name), 
+            escapeCsvField(p.group), 
+            escapeCsvField(p.stock), 
+            escapeCsvField(p.price)
         ].join(','))
     ];
     
@@ -189,6 +200,7 @@ export function SalesForm() {
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     const filename = `sanjeevika-inventory-${user?.group?.toLowerCase().replace(/\s+/g, '-')}.csv`;
+    link.setAttribute('href', url);
     link.setAttribute('download', filename);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);

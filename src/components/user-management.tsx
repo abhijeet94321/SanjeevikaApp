@@ -123,6 +123,17 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
     }
   };
   
+  const escapeCsvField = (field: any): string => {
+    if (field === null || field === undefined) {
+        return '';
+    }
+    const stringField = String(field);
+    if (stringField.search(/("|,|\n)/g) >= 0) {
+        return `"${stringField.replace(/"/g, '""')}"`;
+    }
+    return stringField;
+  };
+  
   const handleExport = () => {
     if (users.length === 0) {
       toast({ variant: 'destructive', title: 'No Data to Export', description: 'There are no users to export.' });
@@ -132,7 +143,14 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
     const csvRows = [
       headers.join(','),
       ...users.map(u => 
-        [u.id, `"${u.name}"`, u.email, u.role, u.group || 'N/A', u.isActive ?? true].join(',')
+        [
+          escapeCsvField(u.id), 
+          escapeCsvField(u.name), 
+          escapeCsvField(u.email), 
+          escapeCsvField(u.role), 
+          escapeCsvField(u.group || 'N/A'), 
+          escapeCsvField(u.isActive ?? true)
+        ].join(',')
       )
     ];
     const csvContent = csvRows.join('\n');
