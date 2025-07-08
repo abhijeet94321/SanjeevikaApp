@@ -23,7 +23,7 @@ export function LoginForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Welcome to Verdant Sales</CardTitle>
+        <CardTitle>Welcome to Sanjeevika</CardTitle>
         <CardDescription>Sales Management App</CardDescription>
       </CardHeader>
       <CardContent>

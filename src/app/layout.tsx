@@ -5,8 +5,8 @@ import { AuthProvider } from '@/components/auth-provider';
 import { Toaster } from "@/components/ui/toaster"
 
 export const metadata: Metadata = {
-  title: 'Verdant Sales',
-  description: 'Sales Management App for Verdant',
+  title: 'Sanjeevika',
+  description: 'Sales Management App for Sanjeevika',
   manifest: '/manifest.json',
   icons: {
     icon: 'https://raw.githubusercontent.com/abhijeet94321/sanjeevika-assets/main/logo.png',
