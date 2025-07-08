@@ -1,10 +1,12 @@
 {
-  "name": "Sanjeevika",
-  "short_name": "Sanjeevika",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#E8F5E9",
   "theme_color": "#7CB342",
+  "background_color": "#E8F5E9",
+  "display": "standalone",
+  "scope": "/",
+  "start_url": "/",
+  "name": "Verdant Sales",
+  "short_name": "Verdant",
+  "description": "Sales management app for Verdant",
   "icons": [
     {
       "src": "https://raw.githubusercontent.com/abhijeet94321/sanjeevika-assets/main/logo.png",

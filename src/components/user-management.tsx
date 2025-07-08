@@ -158,7 +158,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.setAttribute('href', url);
-    link.setAttribute('download', 'sanjeevika-users.csv');
+    link.setAttribute('download', 'verdant-sales-users.csv');
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();

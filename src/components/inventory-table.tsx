@@ -233,8 +233,8 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     const filename = filterGroup === 'all'
-        ? 'sanjeevika-inventory.csv'
-        : `sanjeevika-inventory-${filterGroup.toLowerCase().replace(/\s+/g, '-')}.csv`;
+        ? 'verdant-sales-inventory.csv'
+        : `verdant-sales-inventory-${filterGroup.toLowerCase().replace(/\s+/g, '-')}.csv`;
     link.setAttribute('href', url);
     link.setAttribute('download', filename);
     link.style.visibility = 'hidden';

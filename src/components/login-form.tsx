@@ -23,8 +23,8 @@ export function LoginForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Welcome to Sanjeevika</CardTitle>
-        <CardDescription>Natural Wellbeing</CardDescription>
+        <CardTitle>Welcome to Verdant Sales</CardTitle>
+        <CardDescription>Sales Management App</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">

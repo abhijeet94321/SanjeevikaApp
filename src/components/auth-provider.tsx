@@ -32,8 +32,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
     setUser(null);
     setSessionId(null);
-    localStorage.removeItem('sanjeevika-user');
-    localStorage.removeItem('sanjeevika-session-id');
+    localStorage.removeItem('verdant-sales-user');
+    localStorage.removeItem('verdant-sales-session-id');
     router.push('/login');
 
     if (isForced) {
@@ -54,8 +54,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     try {
-      const storedUser = localStorage.getItem('sanjeevika-user');
-      const storedSessionId = localStorage.getItem('sanjeevika-session-id');
+      const storedUser = localStorage.getItem('verdant-sales-user');
+      const storedSessionId = localStorage.getItem('verdant-sales-session-id');
       if (storedUser) {
         const parsedUser = JSON.parse(storedUser);
         // Ensure the stored user object is valid before setting it in state
@@ -66,14 +66,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             }
         } else {
              // Clear invalid data from storage
-            localStorage.removeItem('sanjeevika-user');
-            localStorage.removeItem('sanjeevika-session-id');
+            localStorage.removeItem('verdant-sales-user');
+            localStorage.removeItem('verdant-sales-session-id');
         }
       }
     } catch (error) {
       console.error("Failed to parse user from localStorage", error);
-      localStorage.removeItem('sanjeevika-user');
-      localStorage.removeItem('sanjeevika-session-id');
+      localStorage.removeItem('verdant-sales-user');
+      localStorage.removeItem('verdant-sales-session-id');
     } finally {
       setLoading(false);
     }
@@ -89,8 +89,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             const adminUser: User = { id:'admin', name: 'Admin User', email, role: 'admin', isActive: true };
             setUser(adminUser);
             setSessionId(null);
-            localStorage.setItem('sanjeevika-user', JSON.stringify(adminUser));
-            localStorage.removeItem('sanjeevika-session-id');
+            localStorage.setItem('verdant-sales-user', JSON.stringify(adminUser));
+            localStorage.removeItem('verdant-sales-session-id');
             router.push('/admin/dashboard');
             return true;
         }
@@ -131,8 +131,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       setUser(userToStore);
       setSessionId(newSessionId);
-      localStorage.setItem('sanjeevika-user', JSON.stringify(userToStore));
-      localStorage.setItem('sanjeevika-session-id', newSessionId);
+      localStorage.setItem('verdant-sales-user', JSON.stringify(userToStore));
+      localStorage.setItem('verdant-sales-session-id', newSessionId);
       
       if (userToStore.role === 'admin') {
         router.push('/admin/dashboard');

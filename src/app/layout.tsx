@@ -5,8 +5,8 @@ import { AuthProvider } from '@/components/auth-provider';
 import { Toaster } from "@/components/ui/toaster"
 
 export const metadata: Metadata = {
-  title: 'Sanjeevika',
-  description: 'Natural Wellbeing',
+  title: 'Verdant Sales',
+  description: 'Sales Management App for Verdant',
   manifest: '/manifest.json',
   icons: {
     icon: 'https://raw.githubusercontent.com/abhijeet94321/sanjeevika-assets/main/logo.png',
@@ -14,7 +14,9 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = {};
+export const viewport: Viewport = {
+  themeColor: "#7CB342",
+};
 
 export default function RootLayout({
   children,
