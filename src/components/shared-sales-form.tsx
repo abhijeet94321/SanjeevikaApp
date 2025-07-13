@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from 'react';
@@ -13,24 +12,25 @@ import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Calendar as CalendarIcon, Trash2, Download, Search, Minus, Plus } from 'lucide-react';
 import Image from 'next/image';
-import { listenToProducts, addTransaction } from '@/lib/db';
+import { addTransaction } from '@/lib/db';
 import { ScrollArea } from './ui/scroll-area';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Calendar } from './ui/calendar';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
 type CartItem = {
   product: Product;
   quantity: number;
 };
 
-export function SalesForm() {
+export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[], groups: string[] }) {
   const { user } = useAuth();
   const { toast } = useToast();
 
-  const [products, setProducts] = React.useState<Product[]>([]);
-  const [loadingProducts, setLoadingProducts] = React.useState(true);
+  const [selectedGroup, setSelectedGroup] = React.useState<string | undefined>(user?.role === 'representative' ? user.group : undefined);
+  const [productsInView, setProductsInView] = React.useState<Product[]>([]);
   const [cart, setCart] = React.useState<CartItem[]>([]);
   const [buyerName, setBuyerName] = React.useState('');
   const [paymentMethod, setPaymentMethod] = React.useState<'Cash' | 'Online'>('Cash');
@@ -41,23 +41,20 @@ export function SalesForm() {
   const [searchQuery, setSearchQuery] = React.useState('');
   
   React.useEffect(() => {
-    setLoadingProducts(true);
-    const unsubscribe = listenToProducts((productsData) => {
-        setProducts(productsData);
-        setLoadingProducts(false);
-    });
+    if (selectedGroup) {
+      setProductsInView(allProducts.filter(p => p.group === selectedGroup));
+      setCart([]); // Clear cart when group changes
+    } else {
+      setProductsInView([]);
+    }
+  }, [selectedGroup, allProducts]);
 
-    return () => unsubscribe();
-  }, []);
-
-  const availableProducts = user ? products.filter(p => p.group === user.group) : [];
-
-  const searchedProducts = availableProducts.filter(p =>
+  const searchedProducts = productsInView.filter(p =>
     p.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const addToCart = (productId: string) => {
-    const product = availableProducts.find(p => p.id === productId);
+    const product = productsInView.find(p => p.id === productId);
     if (!product) return;
     
     const existingItem = cart.find(item => item.product.id === productId);
@@ -71,7 +68,7 @@ export function SalesForm() {
   };
 
   const updateQuantity = (productId: string, quantity: number) => {
-    const product = availableProducts.find(p => p.id === productId);
+    const product = productsInView.find(p => p.id === productId);
     if (!product) return;
 
     if (quantity < 0) {
@@ -125,7 +122,7 @@ export function SalesForm() {
             total,
             paymentMethod: method,
             rep: user!.name,
-            group: user!.group!,
+            group: selectedGroup!,
         };
 
         if (buyerName) {
@@ -188,11 +185,11 @@ export function SalesForm() {
   };
 
   const handleExportInventory = () => {
-    if (availableProducts.length === 0) {
+    if (productsInView.length === 0) {
         toast({
             variant: 'destructive',
             title: 'No Inventory to Export',
-            description: 'There are no products available for your group.',
+            description: 'There are no products available for the selected group.',
         });
         return;
     }
@@ -200,7 +197,7 @@ export function SalesForm() {
     const headers = ['id', 'name', 'group', 'stock', 'price'];
     const csvRows = [
         headers.join(','),
-        ...availableProducts.map(p => [
+        ...productsInView.map(p => [
             escapeCsvField(p.id), 
             escapeCsvField(p.name), 
             escapeCsvField(p.group), 
@@ -213,7 +210,7 @@ export function SalesForm() {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
-    const filename = `sanjeevika-inventory-${user?.group?.toLowerCase().replace(/\s+/g, '-')}.csv`;
+    const filename = `sanjeevika-inventory-${selectedGroup?.toLowerCase().replace(/\s+/g, '-')}.csv`;
     link.setAttribute('href', url);
     link.setAttribute('download', filename);
     link.style.visibility = 'hidden';
@@ -235,12 +232,25 @@ export function SalesForm() {
                   <CardTitle>Create a New Sale</CardTitle>
                   <CardDescription>Select products to start a new transaction.</CardDescription>
                 </div>
-                <Button variant="outline" size="sm" onClick={handleExportInventory} className="w-full sm:w-auto">
+                <Button variant="outline" size="sm" onClick={handleExportInventory} className="w-full sm:w-auto" disabled={!selectedGroup}>
                   <Download className="mr-2 h-4 w-4" />
                   Export Inventory
                 </Button>
               </div>
-              <div className="pt-4">
+              <div className="pt-4 space-y-4">
+                {user?.role === 'admin' && (
+                  <div className='space-y-2'>
+                    <Label htmlFor="group-select">Select Group</Label>
+                    <Select value={selectedGroup} onValueChange={setSelectedGroup}>
+                      <SelectTrigger id="group-select">
+                        <SelectValue placeholder="Select a group to start" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {groups.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className="relative">
                   <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input 
@@ -248,17 +258,18 @@ export function SalesForm() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="w-full pl-9"
+                    disabled={!selectedGroup}
                   />
                 </div>
               </div>
             </CardHeader>
             <CardContent>
-               {loadingProducts ? (
+               {!selectedGroup ? (
                  <div className="flex justify-center items-center h-48">
-                   <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+                   <p className="text-muted-foreground">Please select a group to view products.</p>
                  </div>
                ) : (
-                <ScrollArea className="h-[45vh] lg:h-[calc(100vh-23rem)]">
+                <ScrollArea className="h-[45vh] lg:h-[calc(100vh-26rem)]">
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4 pr-4">
                       {searchedProducts.map(p => (
                           <Card key={p.id} className="flex flex-col">
@@ -283,6 +294,11 @@ export function SalesForm() {
                               </CardFooter>
                           </Card>
                       ))}
+                      {searchedProducts.length === 0 && (
+                          <div className="text-muted-foreground col-span-full text-center py-4">
+                              No products found for this group.
+                          </div>
+                      )}
                   </div>
                 </ScrollArea>
                )}

@@ -1,9 +1,13 @@
-import { SalesForm } from "@/components/sales-form";
+'use server';
+import { SharedSalesForm } from "@/components/shared-sales-form";
+import { getProducts } from "@/lib/db";
 
-export default function SalesPage() {
+export default async function SalesPage() {
+    const products = await getProducts();
+    const uniqueGroups = [...new Set(products.map(p => p.group))].sort();
     return (
         <div className="py-4">
-            <SalesForm />
+            <SharedSalesForm allProducts={products} groups={uniqueGroups} />
         </div>
     );
 }

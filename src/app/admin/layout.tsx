@@ -6,7 +6,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, useSidebar } from '@/components/ui/sidebar';
 import { Logo } from '@/components/logo';
 import { UserNav } from '@/components/user-nav';
-import { Home, Package, Bot, History, Users } from 'lucide-react';
+import { Home, Package, Bot, History, Users, ShoppingCart } from 'lucide-react';
 import { FirebaseStatus } from '@/components/firebase-status';
 
 const AdminNavMenu = () => {
@@ -21,6 +21,14 @@ const AdminNavMenu = () => {
                 <Link href="/admin/dashboard" onClick={closeSidebar}>
                 <Home />
                 <span>Dashboard</span>
+                </Link>
+            </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname === '/admin/sales'} tooltip="New Sale">
+                <Link href="/admin/sales" onClick={closeSidebar}>
+                <ShoppingCart />
+                <span>New Sale</span>
                 </Link>
             </SidebarMenuButton>
             </SidebarMenuItem>
