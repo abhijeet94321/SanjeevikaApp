@@ -29,7 +29,10 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
   const { user } = useAuth();
   const { toast } = useToast();
 
-  const [selectedGroup, setSelectedGroup] = React.useState<string | undefined>(user?.role === 'representative' ? user.group : undefined);
+  const isUserAdmin = user?.role === 'admin';
+  const initialGroup = isUserAdmin ? 'all' : user?.group;
+
+  const [selectedGroup, setSelectedGroup] = React.useState<string | undefined>(initialGroup);
   const [productsInView, setProductsInView] = React.useState<Product[]>([]);
   const [cart, setCart] = React.useState<CartItem[]>([]);
   const [buyerName, setBuyerName] = React.useState('');
@@ -42,12 +45,21 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
   
   React.useEffect(() => {
     if (selectedGroup) {
-      setProductsInView(allProducts.filter(p => p.group === selectedGroup));
-      setCart([]); // Clear cart when group changes
+      if (selectedGroup === 'all' && isUserAdmin) {
+        setProductsInView(allProducts);
+      } else {
+        setProductsInView(allProducts.filter(p => p.group === selectedGroup));
+      }
     } else {
       setProductsInView([]);
     }
-  }, [selectedGroup, allProducts]);
+  }, [selectedGroup, allProducts, isUserAdmin]);
+  
+  // When group changes, filter cart to remove items not in the new group
+  React.useEffect(() => {
+    setCart(prevCart => prevCart.filter(item => productsInView.some(p => p.id === item.product.id)));
+  }, [productsInView]);
+
 
   const searchedProducts = productsInView.filter(p =>
     p.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -68,7 +80,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
   };
 
   const updateQuantity = (productId: string, quantity: number) => {
-    const product = productsInView.find(p => p.id === productId);
+    const product = allProducts.find(p => p.id === productId); // Check against allProducts
     if (!product) return;
 
     if (quantity < 0) {
@@ -91,23 +103,52 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
   const total = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
   React.useEffect(() => {
-    if (paymentMethod === 'Online') {
-      if (total === 0) {
-        toast({
-          variant: 'destructive',
-          title: 'Cart is empty',
-          description: 'Please add items to your cart before selecting online payment.',
-        });
-        setPaymentMethod('Cash');
-      } else {
+    if (paymentMethod === 'Online' && total > 0) {
         setOnlinePaymentSuccess(false);
         setQrOpen(true);
-      }
     }
-  }, [paymentMethod, total, toast]);
+  }, [paymentMethod, total]);
+
+  const onPaymentMethodChange = (value: 'Cash' | 'Online') => {
+      if (value === 'Online' && total === 0) {
+        toast({
+            variant: 'destructive',
+            title: 'Cart is empty',
+            description: 'Please add items to your cart before selecting online payment.',
+        });
+        return;
+      }
+      setPaymentMethod(value);
+  }
+
+  const getSaleGroup = () => {
+    if (isUserAdmin) {
+      // If admin and cart has items from one group, use that group
+      const cartGroups = new Set(cart.map(item => item.product.group));
+      if (cartGroups.size === 1) {
+        return cartGroups.values().next().value;
+      }
+      // If multiple groups or no items, prompt admin to resolve (or handle as per business logic)
+      // For now, we'll prevent sale if ambiguous
+      return null;
+    }
+    return user?.group;
+  }
 
   const processSale = async (method: 'Cash' | 'Online') => {
       setIsProcessing(true);
+      const saleGroup = getSaleGroup();
+      
+      if (!saleGroup) {
+          toast({
+              variant: 'destructive',
+              title: "Cannot Process Sale",
+              description: "Admin sales must contain items from a single group. Please adjust your cart."
+          });
+          setIsProcessing(false);
+          return;
+      }
+
       try {
         const transactionPayload: Omit<Transaction, 'id'> = {
             date: saleDate.toISOString(),
@@ -122,7 +163,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
             total,
             paymentMethod: method,
             rep: user!.name,
-            group: selectedGroup!,
+            group: saleGroup,
         };
 
         if (buyerName) {
@@ -149,7 +190,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
   }
 
   const handleProcessSale = async () => {
-    if (total === 0) {
+    if (cart.length === 0 || cart.every(item => item.quantity === 0)) {
       toast({ variant: 'destructive', title: "Cart is empty", description: "Please add products with a quantity greater than 0." });
       return;
     }
@@ -225,7 +266,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
     <>
       <div className="flex flex-col lg:flex-row gap-6">
         <div className="lg:w-2/3">
-          <Card>
+          <Card className="shadow-none border-0 rounded-none">
             <CardHeader>
               <div className="flex flex-col sm:flex-row justify-between sm:items-start gap-2">
                 <div>
@@ -238,14 +279,15 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                 </Button>
               </div>
               <div className="pt-4 space-y-4">
-                {user?.role === 'admin' && (
+                {isUserAdmin && (
                   <div className='space-y-2'>
-                    <Label htmlFor="group-select">Select Group</Label>
+                    <Label htmlFor="group-select">Filter by Group (Optional)</Label>
                     <Select value={selectedGroup} onValueChange={setSelectedGroup}>
                       <SelectTrigger id="group-select">
                         <SelectValue placeholder="Select a group to start" />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="all">All Groups</SelectItem>
                         {groups.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
                       </SelectContent>
                     </Select>
@@ -264,9 +306,9 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
               </div>
             </CardHeader>
             <CardContent>
-               {!selectedGroup ? (
+               {!selectedGroup && !isUserAdmin ? (
                  <div className="flex justify-center items-center h-48">
-                   <p className="text-muted-foreground">Please select a group to view products.</p>
+                   <p className="text-muted-foreground">No group assigned. Please contact an admin.</p>
                  </div>
                ) : (
                 <ScrollArea className="h-[45vh] lg:h-[calc(100vh-26rem)]">
@@ -296,7 +338,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                       ))}
                       {searchedProducts.length === 0 && (
                           <div className="text-muted-foreground col-span-full text-center py-4">
-                              No products found for this group.
+                              No products found.
                           </div>
                       )}
                   </div>
@@ -340,7 +382,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                                       className="w-12 h-8 text-center p-0 border-0 bg-transparent focus-visible:ring-0 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                       value={item.quantity}
                                       onChange={(e) => updateQuantity(item.product.id, parseInt(e.target.value) || 0)}
-                                      min={0}
+                                      min={1}
                                       max={item.product.stock}
                                     />
                                     <Button
@@ -404,7 +446,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                </div>
               <div className="space-y-2">
                 <Label>Payment Method</Label>
-                <RadioGroup value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as 'Cash' | 'Online')} className="flex gap-4">
+                <RadioGroup value={paymentMethod} onValueChange={(v) => onPaymentMethodChange(v as 'Cash' | 'Online')} className="flex gap-4">
                   <Label className="flex items-center gap-2 cursor-pointer"><RadioGroupItem value="Cash" /> Cash</Label>
                   <Label className="flex items-center gap-2 cursor-pointer"><RadioGroupItem value="Online" /> Online</Label>
                 </RadioGroup>
@@ -418,7 +460,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
               <Button 
                 className="w-full" 
                 onClick={handleProcessSale} 
-                disabled={total === 0 || isProcessing || paymentMethod === 'Online'}>
+                disabled={cart.length === 0 || isProcessing || paymentMethod === 'Online'}>
                 {isProcessing 
                     ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> 
                     : paymentMethod === 'Online' 
