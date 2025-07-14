@@ -105,7 +105,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     });
   }, [products, sortKey, sortDirection, filterGroup, searchQuery]);
 
-  const handleAddOrEditProduct = async (productFormData: { name: string, group: string, price: number }) => {
+  const handleAddOrEditProduct = async (productFormData: { id?: string, name: string, group: string, price: number }) => {
     setIsSubmitting(true);
     try {
       if (editingProduct) {
@@ -116,8 +116,11 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         });
         toast({ title: "Product Updated", description: `${productFormData.name} has been successfully updated.` });
       } else {
-        const newProductData: Omit<Product, 'id' | 'stock'> = {
-          ...productFormData,
+        const newProductData: Omit<Product, 'stock'> = {
+          id: productFormData.id!,
+          name: productFormData.name,
+          group: productFormData.group,
+          price: productFormData.price,
           batches: [],
         };
         await addProduct(newProductData);
@@ -126,23 +129,28 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
       await onDataChange();
       setFormOpen(false);
       setEditingProduct(null);
-    } catch (error) {
-       toast({ title: "Error", description: "Could not save the product.", variant: 'destructive' });
+    } catch (error: any) {
+       toast({ title: "Error", description: error.message || "Could not save the product.", variant: 'destructive' });
     } finally {
         setIsSubmitting(false);
     }
   };
   
-  const handleAddBatch = async (batchData: {quantity: number, expiryDate: Date, receivedDate: Date}) => {
+  const handleAddBatch = async (batchData: {id: string, quantity: number, expiryDate: Date, receivedDate: Date}) => {
     if (!editingProduct) return;
     setIsSubmitting(true);
     try {
         const newBatch: Batch = {
-            id: crypto.randomUUID(),
+            id: batchData.id,
             quantity: batchData.quantity,
             expiryDate: batchData.expiryDate.toISOString(),
             receivedDate: batchData.receivedDate.toISOString(),
         };
+
+        if (editingProduct.batches.some(b => b.id === newBatch.id)) {
+            throw new Error(`Batch with ID ${newBatch.id} already exists for this product.`);
+        }
+
         const updatedBatches = [...(editingProduct.batches || []), newBatch];
         await updateProduct(editingProduct.id, { batches: updatedBatches });
         
@@ -150,8 +158,8 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         await onDataChange();
         setBatchFormOpen(false);
         setEditingProduct(null);
-    } catch(error) {
-        toast({ title: "Error", description: "Could not add batch.", variant: 'destructive' });
+    } catch(error: any) {
+        toast({ title: "Error", description: error.message || "Could not add batch.", variant: 'destructive' });
     } finally {
         setIsSubmitting(false);
     }
@@ -441,16 +449,21 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
 }
 
 function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean }) {
-    const [name, setName] = React.useState(product?.name || '');
-    const [group, setGroup] = React.useState(product?.group || '');
-    const [price, setPrice] = React.useState(product?.price || 0);
+    const [id, setId] = React.useState('');
+    const [name, setName] = React.useState('');
+    const [group, setGroup] = React.useState('');
+    const [price, setPrice] = React.useState(0);
     
+    const isEditing = !!product;
+
     React.useEffect(() => {
         if (product) {
+            setId(product.id)
             setName(product.name);
             setGroup(product.group);
             setPrice(product.price);
         } else {
+            setId('');
             setName('');
             setGroup('');
             setPrice(0);
@@ -459,7 +472,7 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: Pr
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        onSubmit({ name, group, price: Number(price) });
+        onSubmit({ id, name, group, price: Number(price) });
     };
 
     return (
@@ -471,6 +484,12 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: Pr
                 </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4 py-4">
+                {!isEditing && (
+                    <div className="space-y-2">
+                        <Label htmlFor="id">Product ID</Label>
+                        <Input id="id" value={id} onChange={e => setId(e.target.value)} required disabled={isSubmitting} />
+                    </div>
+                )}
                 <div className="space-y-2">
                     <Label htmlFor="name">Product Name</Label>
                     <Input id="name" value={name} onChange={e => setName(e.target.value)} required disabled={isSubmitting} />
@@ -495,12 +514,18 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: Pr
 }
 
 function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean }) {
+    const { toast } = useToast();
+    const [id, setId] = React.useState('');
     const [quantity, setQuantity] = React.useState(1);
     const [receivedDate, setReceivedDate] = React.useState<Date | undefined>(new Date());
     const [expiryDate, setExpiryDate] = React.useState<Date | undefined>(addDays(new Date(), 365));
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!id) {
+            toast({ title: "ID Required", description: "Please enter a unique Batch ID.", variant: "destructive"});
+            return;
+        }
         if (!expiryDate || !receivedDate) {
             toast({ title: "Date Required", description: "Please select both a received and expiry date.", variant: "destructive"});
             return;
@@ -509,7 +534,7 @@ function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: Prod
             toast({ title: "Invalid Dates", description: "Received date cannot be after the expiry date.", variant: "destructive"});
             return;
         }
-        onSubmit({ quantity: Number(quantity), expiryDate, receivedDate });
+        onSubmit({ id, quantity: Number(quantity), expiryDate, receivedDate });
     };
 
     if (!product) return null;
@@ -523,6 +548,10 @@ function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: Prod
                 </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4 py-4">
+                 <div className="space-y-2">
+                    <Label htmlFor="batchId">Batch ID</Label>
+                    <Input id="batchId" value={id} onChange={e => setId(e.target.value)} required disabled={isSubmitting}/>
+                </div>
                  <div className="space-y-2">
                     <Label htmlFor="quantity">Quantity</Label>
                     <Input id="quantity" type="number" value={quantity} onChange={e => setQuantity(Number(e.target.value))} required disabled={isSubmitting} min={1}/>

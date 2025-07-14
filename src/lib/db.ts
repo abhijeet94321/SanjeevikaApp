@@ -16,7 +16,8 @@ import {
   onSnapshot,
   where,
   limit,
-  getDoc
+  getDoc,
+  setDoc
 } from 'firebase/firestore';
 
 const PRODUCTS_COLLECTION = 'products';
@@ -44,18 +45,23 @@ export const getProducts = async (): Promise<Product[]> => {
   return productList;
 };
 
-export const addProduct = async (productData: Omit<Product, 'id' | 'stock'>): Promise<Product> => {
-  const productsCol = collection(db, PRODUCTS_COLLECTION);
+export const addProduct = async (productData: Omit<Product, 'stock'>): Promise<Product> => {
+  const productDocRef = doc(db, PRODUCTS_COLLECTION, productData.id);
+
+  const docSnap = await getDoc(productDocRef);
+  if (docSnap.exists()) {
+    throw new Error(`Product with ID ${productData.id} already exists.`);
+  }
+
   const dataToAdd = {
     name: productData.name,
     group: productData.group,
     price: productData.price,
     batches: productData.batches || [],
   };
-  const docRef = await addDoc(productsCol, dataToAdd);
+  await setDoc(productDocRef, dataToAdd);
   return { 
-      id: docRef.id, 
-      ...dataToAdd, 
+      ...productData,
       stock: calculateStockFromBatches(dataToAdd.batches) 
   };
 };
@@ -102,24 +108,24 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
 
     await runTransaction(db, async (transaction) => {
         const productsMap = new Map<string, {name: string, group: string, price: number, batches: Batch[]}>();
-        const existingProductIds = new Set<string>();
-
+        
         // Pre-fetch all products to check existence and current data
-        const allProducts = await getProducts();
-        allProducts.forEach(p => {
-            existingProductIds.add(p.id);
+        const productsCol = collection(db, PRODUCTS_COLLECTION);
+        const productSnapshot = await getDocs(productsCol);
+        productSnapshot.forEach(p => {
+            const data = p.data();
             productsMap.set(p.id, {
-                name: p.name,
-                group: p.group,
-                price: p.price,
-                batches: p.batches || []
+                name: data.name,
+                group: data.group,
+                price: data.price,
+                batches: data.batches || []
             });
         });
 
         for (const row of data) {
             const { productId, productName, group, price, batchId, quantity, expiryDate, receivedDate } = row;
 
-            if (!productName || !group || !price || !quantity || !expiryDate || !receivedDate) {
+            if (!productId || !productName || !group || !price || !batchId || !quantity || !expiryDate || !receivedDate) {
                 console.warn("Skipping row with missing data:", row);
                 continue;
             }
@@ -127,17 +133,12 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
             let currentProduct: {name: string, group: string, price: number, batches: Batch[]};
             let isNewProduct = false;
 
-            if (productId && existingProductIds.has(productId)) {
+            if (productsMap.has(productId)) {
                 currentProduct = productsMap.get(productId)!;
             } else {
-                 const newProductId = productId || doc(collection(db, PRODUCTS_COLLECTION)).id;
-                 if (!productsMap.has(newProductId)) {
-                    isNewProduct = true;
-                    currentProduct = { name: productName, group, price: parseFloat(price), batches: [] };
-                    productsMap.set(newProductId, currentProduct);
-                 } else {
-                    currentProduct = productsMap.get(newProductId)!;
-                 }
+                 isNewProduct = true;
+                 currentProduct = { name: productName, group, price: parseFloat(price), batches: [] };
+                 productsMap.set(productId, currentProduct);
             }
 
             // Update product details if provided
@@ -152,7 +153,7 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
             } else {
                 // Add new batch
                 currentProduct.batches.push({
-                    id: batchId || crypto.randomUUID(),
+                    id: batchId,
                     quantity: parseInt(quantity),
                     expiryDate: new Date(expiryDate).toISOString(),
                     receivedDate: new Date(receivedDate).toISOString()
@@ -166,11 +167,7 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
         // Commit all changes to Firestore
         for (const [id, productData] of productsMap.entries()) {
              const productRef = doc(db, PRODUCTS_COLLECTION, id);
-             if (existingProductIds.has(id)) {
-                transaction.update(productRef, productData);
-             } else {
-                transaction.set(productRef, productData);
-             }
+             transaction.set(productRef, productData, { merge: true });
         }
     });
     
