@@ -133,7 +133,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     }
   };
   
-  const handleAddBatch = async (batchData: {quantity: number, expiryDate: Date}) => {
+  const handleAddBatch = async (batchData: {quantity: number, expiryDate: Date, receivedDate: Date}) => {
     if (!editingProduct) return;
     setIsSubmitting(true);
     try {
@@ -141,6 +141,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             id: crypto.randomUUID(),
             quantity: batchData.quantity,
             expiryDate: batchData.expiryDate.toISOString(),
+            receivedDate: batchData.receivedDate.toISOString(),
         };
         const updatedBatches = [...(editingProduct.batches || []), newBatch];
         await updateProduct(editingProduct.id, { batches: updatedBatches });
@@ -205,11 +206,20 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
       return;
     }
 
-    const headers = ['productId', 'productName', 'group', 'price', 'batchId', 'quantity', 'expiryDate'];
+    const headers = ['productId', 'productName', 'group', 'price', 'batchId', 'quantity', 'expiryDate', 'receivedDate'];
     const csvContent = [
       headers.join(','),
       ...allBatches.map(row => 
-        [row.productId, row.productName, row.group, row.price, row.id, row.quantity, format(parseISO(row.expiryDate), 'yyyy-MM-dd')].join(',')
+        [
+            row.productId, 
+            row.productName, 
+            row.group, 
+            row.price, 
+            row.id, 
+            row.quantity, 
+            format(parseISO(row.expiryDate), 'yyyy-MM-dd'),
+            format(parseISO(row.receivedDate), 'yyyy-MM-dd')
+        ].join(',')
       )
     ].join('\n');
     
@@ -353,10 +363,14 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
                   </div>
                 </TableCell>
                 <TableCell>
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-1 text-xs">
                         {product.batches?.sort((a,b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime()).map(batch => (
-                            <Badge key={batch.id} variant="secondary" className="text-xs">
-                                {batch.quantity} units, exp. {format(new Date(batch.expiryDate), "dd MMM yyyy")}
+                            <Badge key={batch.id} variant="secondary" className="flex justify-between h-auto whitespace-nowrap">
+                                <span>{batch.quantity} units</span>
+                                <div className="text-right">
+                                    <span className="block">Rec: {format(new Date(batch.receivedDate), "dd/MM/yy")}</span>
+                                    <span className="block">Exp: {format(new Date(batch.expiryDate), "dd/MM/yy")}</span>
+                                </div>
                             </Badge>
                         ))}
                     </div>
@@ -480,15 +494,20 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: Pr
 
 function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean }) {
     const [quantity, setQuantity] = React.useState(1);
-    const [expiryDate, setExpiryDate] = React.useState<Date | undefined>(addDays(new Date(), 30));
+    const [receivedDate, setReceivedDate] = React.useState<Date | undefined>(new Date());
+    const [expiryDate, setExpiryDate] = React.useState<Date | undefined>(addDays(new Date(), 365));
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!expiryDate) {
-            toast({ title: "Expiry Date Required", description: "Please select an expiry date for the batch.", variant: "destructive"});
+        if (!expiryDate || !receivedDate) {
+            toast({ title: "Date Required", description: "Please select both a received and expiry date.", variant: "destructive"});
             return;
         }
-        onSubmit({ quantity: Number(quantity), expiryDate });
+        if (receivedDate > expiryDate) {
+            toast({ title: "Invalid Dates", description: "Received date cannot be after the expiry date.", variant: "destructive"});
+            return;
+        }
+        onSubmit({ quantity: Number(quantity), expiryDate, receivedDate });
     };
 
     if (!product) return null;
@@ -498,7 +517,7 @@ function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: Prod
             <DialogHeader>
                 <DialogTitle>Add New Batch for {product.name}</DialogTitle>
                 <DialogDescription>
-                   Enter the quantity and expiry date for the new stock.
+                   Enter the quantity, received date, and expiry date for the new stock.
                 </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4 py-4">
@@ -506,31 +525,58 @@ function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: Prod
                     <Label htmlFor="quantity">Quantity</Label>
                     <Input id="quantity" type="number" value={quantity} onChange={e => setQuantity(Number(e.target.value))} required disabled={isSubmitting} min={1}/>
                 </div>
-                <div className="space-y-2">
-                    <Label htmlFor="expiryDate">Expiry Date</Label>
-                     <Popover>
-                        <PopoverTrigger asChild>
-                            <Button
-                                variant={"outline"}
-                                className={cn(
-                                "w-full justify-start text-left font-normal",
-                                !expiryDate && "text-muted-foreground"
-                                )}
-                            >
-                                <CalendarIcon className="mr-2 h-4 w-4" />
-                                {expiryDate ? format(expiryDate, "PPP") : <span>Select date</span>}
-                            </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0">
-                            <Calendar
-                                mode="single"
-                                selected={expiryDate}
-                                onSelect={setExpiryDate}
-                                disabled={(date) => date < new Date()}
-                                initialFocus
-                            />
-                        </PopoverContent>
-                    </Popover>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="receivedDate">Received Date</Label>
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <Button
+                                    variant={"outline"}
+                                    className={cn(
+                                    "w-full justify-start text-left font-normal",
+                                    !receivedDate && "text-muted-foreground"
+                                    )}
+                                >
+                                    <CalendarIcon className="mr-2 h-4 w-4" />
+                                    {receivedDate ? format(receivedDate, "PPP") : <span>Select date</span>}
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0">
+                                <Calendar
+                                    mode="single"
+                                    selected={receivedDate}
+                                    onSelect={setReceivedDate}
+                                    initialFocus
+                                />
+                            </PopoverContent>
+                        </Popover>
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="expiryDate">Expiry Date</Label>
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <Button
+                                    variant={"outline"}
+                                    className={cn(
+                                    "w-full justify-start text-left font-normal",
+                                    !expiryDate && "text-muted-foreground"
+                                    )}
+                                >
+                                    <CalendarIcon className="mr-2 h-4 w-4" />
+                                    {expiryDate ? format(expiryDate, "PPP") : <span>Select date</span>}
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0">
+                                <Calendar
+                                    mode="single"
+                                    selected={expiryDate}
+                                    onSelect={setExpiryDate}
+                                    disabled={(date) => date < (receivedDate || new Date())}
+                                    initialFocus
+                                />
+                            </PopoverContent>
+                        </Popover>
+                    </div>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" type="button" onClick={onClose} disabled={isSubmitting}>Cancel</Button>

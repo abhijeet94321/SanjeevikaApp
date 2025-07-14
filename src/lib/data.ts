@@ -3,6 +3,7 @@ export type Batch = {
   id: string;
   quantity: number;
   expiryDate: string; // ISO string format
+  receivedDate: string; // ISO string format
 };
 
 export type Product = {

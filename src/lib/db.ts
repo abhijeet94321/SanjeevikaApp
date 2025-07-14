@@ -117,9 +117,9 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
         });
 
         for (const row of data) {
-            const { productId, productName, group, price, batchId, quantity, expiryDate } = row;
+            const { productId, productName, group, price, batchId, quantity, expiryDate, receivedDate } = row;
 
-            if (!productName || !group || !price || !quantity || !expiryDate) {
+            if (!productName || !group || !price || !quantity || !expiryDate || !receivedDate) {
                 console.warn("Skipping row with missing data:", row);
                 continue;
             }
@@ -148,13 +148,14 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
             const batchExists = currentProduct.batches.some(b => b.id === batchId);
             if (batchExists) {
                 // Update existing batch
-                currentProduct.batches = currentProduct.batches.map(b => b.id === batchId ? { ...b, quantity: parseInt(quantity), expiryDate: new Date(expiryDate).toISOString() } : b);
+                currentProduct.batches = currentProduct.batches.map(b => b.id === batchId ? { ...b, quantity: parseInt(quantity), expiryDate: new Date(expiryDate).toISOString(), receivedDate: new Date(receivedDate).toISOString() } : b);
             } else {
                 // Add new batch
                 currentProduct.batches.push({
                     id: batchId || crypto.randomUUID(),
                     quantity: parseInt(quantity),
-                    expiryDate: new Date(expiryDate).toISOString()
+                    expiryDate: new Date(expiryDate).toISOString(),
+                    receivedDate: new Date(receivedDate).toISOString()
                 });
             }
 
@@ -284,7 +285,7 @@ export const deleteTransaction = async (transactionId: string): Promise<void> =>
                 if (batches.length > 0) {
                     batches[0].quantity += item.quantity;
                 } else {
-                    batches.push({ id: crypto.randomUUID(), quantity: item.quantity, expiryDate: new Date().toISOString() });
+                    batches.push({ id: crypto.randomUUID(), quantity: item.quantity, expiryDate: new Date().toISOString(), receivedDate: new Date().toISOString() });
                 }
                 firestoreTransaction.update(productRef, { batches: batches });
             }
@@ -328,7 +329,7 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
                     if (batches.length > 0) {
                         batches[0].quantity += quantityToRestore;
                     } else {
-                         batches.push({ id: crypto.randomUUID(), quantity: quantityToRestore, expiryDate: new Date().toISOString() });
+                         batches.push({ id: crypto.randomUUID(), quantity: quantityToRestore, expiryDate: new Date().toISOString(), receivedDate: new Date().toISOString() });
                     }
                     firestoreTransaction.update(productRef, { batches: batches });
                 }
