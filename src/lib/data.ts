@@ -19,7 +19,13 @@ export type Product = {
 export type Transaction = {
   id: string;
   date: string; // ISO string format
-  items: { productId: string; name: string; quantity: number; price: number }[];
+  items: { 
+    productId: string; 
+    name: string; 
+    quantity: number; 
+    price: number;
+    batchId?: string; // Track which batch was sold from
+  }[];
   total: number;
   paymentMethod: 'Cash' | 'Online';
   buyerName?: string;
@@ -45,3 +51,5 @@ export type User = {
 export const products: Product[] = [];
 
 export const transactions: Transaction[] = [];
+
+    

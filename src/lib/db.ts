@@ -202,9 +202,11 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
   }
   
   await runTransaction(db, async (transaction) => {
-    const productUpdates: { ref: any, newBatches: Batch[] }[] = [];
-    
     for (const item of transactionData.items) {
+      if (!item.batchId) {
+        throw new Error(`Transaction item ${item.name} is missing a batch ID.`);
+      }
+
       const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
       const productDoc = await transaction.get(productRef);
       
@@ -213,38 +215,26 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
       }
       
       const productData = productDoc.data();
-      const currentBatches: Batch[] = (productData.batches || []).sort(
-          (a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime()
-      );
-      const currentStock = calculateStockFromBatches(currentBatches);
+      const currentBatches: Batch[] = productData.batches || [];
       
-      if (currentStock < item.quantity) {
-          throw new Error(`Not enough stock for ${item.name}. Available: ${currentStock}, Requested: ${item.quantity}`);
+      const batchIndex = currentBatches.findIndex(b => b.id === item.batchId);
+
+      if (batchIndex === -1) {
+          throw new Error(`Batch with ID ${item.batchId} not found for product ${item.name}.`);
+      }
+
+      const batchToUpdate = currentBatches[batchIndex];
+
+      if (batchToUpdate.quantity < item.quantity) {
+          throw new Error(`Not enough stock for ${item.name} in batch ${item.batchId}. Available: ${batchToUpdate.quantity}, Requested: ${item.quantity}`);
       }
       
-      let quantityToDeduct = item.quantity;
-      const newBatches: Batch[] = [];
-
-      for (const batch of currentBatches) {
-          if (quantityToDeduct <= 0) {
-              newBatches.push(batch);
-              continue;
-          }
-
-          if (batch.quantity >= quantityToDeduct) {
-              newBatches.push({ ...batch, quantity: batch.quantity - quantityToDeduct });
-              quantityToDeduct = 0;
-          } else {
-              quantityToDeduct -= batch.quantity;
-              // Batch is fully used, so don't add it back unless it's not empty
-          }
-      }
+      batchToUpdate.quantity -= item.quantity;
       
-      productUpdates.push({ ref: productRef, newBatches: newBatches.filter(b => b.quantity > 0) });
-    }
-
-    for (const update of productUpdates) {
-      transaction.update(update.ref, { batches: update.newBatches });
+      // Filter out empty batches
+      const newBatches = currentBatches.filter(b => b.quantity > 0);
+      
+      transaction.update(productRef, { batches: newBatches });
     }
     
     transaction.set(newTransactionRef, transactionPayload);
@@ -271,16 +261,24 @@ export const deleteTransaction = async (transactionId: string): Promise<void> =>
         for (const item of transactionData.items) {
             const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
             const productDoc = await firestoreTransaction.get(productRef);
-            if (productDoc.exists()) {
+
+            if (productDoc.exists() && item.batchId) {
                 const product = productDoc.data();
-                // This is a simplified stock restoration. A proper implementation
-                // would need to know which batch to restore to, or create a new one.
-                // For now, we find the first batch and add stock back to it or create a new one.
                 const batches: Batch[] = product.batches || [];
-                if (batches.length > 0) {
-                    batches[0].quantity += item.quantity;
+                const batchIndex = batches.findIndex(b => b.id === item.batchId);
+
+                if (batchIndex > -1) {
+                    batches[batchIndex].quantity += item.quantity;
                 } else {
-                    batches.push({ id: crypto.randomUUID(), price: item.price, quantity: item.quantity, expiryDate: new Date().toISOString(), receivedDate: new Date().toISOString() });
+                    // If batch was deleted, recreate it
+                    batches.push({
+                        id: item.batchId,
+                        price: item.price,
+                        quantity: item.quantity,
+                        // These dates are not available in the transaction, so we'll have to use defaults
+                        expiryDate: new Date().toISOString(), 
+                        receivedDate: new Date().toISOString()
+                    });
                 }
                 firestoreTransaction.update(productRef, { batches: batches });
             }
@@ -294,45 +292,51 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
     if (transactionIds.length === 0) return;
 
     await runTransaction(db, async (firestoreTransaction) => {
-        const productStockRestores = new Map<string, { quantity: number, price: number }>();
-        const transactionDocRefs = transactionIds.map(id => doc(db, TRANSACTIONS_COLLECTION, id));
+        const stockRestores = new Map<string, { batchId: string, quantity: number, price: number }[]>();
         
-        const transactionDocs: any[] = [];
-        for (const ref of transactionDocRefs) {
-            transactionDocs.push(await firestoreTransaction.get(ref));
-        }
-        
-        const validTransactionDocs = transactionDocs.filter(transactionDoc => transactionDoc.exists());
-        if (validTransactionDocs.length === 0) return;
-
-        for (const transactionDoc of validTransactionDocs) {
-            const transactionData = transactionDoc.data() as Omit<Transaction, 'id' | 'date'> & { date: Timestamp };
-            for (const item of transactionData.items) {
-                const currentRestore = productStockRestores.get(item.productId) || { quantity: 0, price: item.price };
-                productStockRestores.set(item.productId, { quantity: currentRestore.quantity + item.quantity, price: item.price });
-            }
-        }
-
-        const productIds = Array.from(productStockRestores.keys());
-        if (productIds.length > 0) {
-            for (const [productId, { quantity: quantityToRestore, price }] of productStockRestores.entries()) {
-                const productRef = doc(db, PRODUCTS_COLLECTION, productId);
-                const productDoc = await firestoreTransaction.get(productRef);
-                if (productDoc.exists()) {
-                    const product = productDoc.data();
-                    const batches: Batch[] = product.batches || [];
-                    if (batches.length > 0) {
-                        batches[0].quantity += quantityToRestore;
-                    } else {
-                         batches.push({ id: crypto.randomUUID(), price, quantity: quantityToRestore, expiryDate: new Date().toISOString(), receivedDate: new Date().toISOString() });
+        for (const id of transactionIds) {
+            const transactionRef = doc(db, TRANSACTIONS_COLLECTION, id);
+            const transactionDoc = await firestoreTransaction.get(transactionRef);
+            if (transactionDoc.exists()) {
+                const tData = transactionDoc.data() as Transaction;
+                for (const item of tData.items) {
+                    if (item.batchId) {
+                        const productRestores = stockRestores.get(item.productId) || [];
+                        productRestores.push({ batchId: item.batchId, quantity: item.quantity, price: item.price });
+                        stockRestores.set(item.productId, productRestores);
                     }
-                    firestoreTransaction.update(productRef, { batches: batches });
                 }
             }
         }
 
-        for (const transactionDoc of validTransactionDocs) {
-            firestoreTransaction.delete(transactionDoc.ref);
+        for (const [productId, restores] of stockRestores.entries()) {
+            const productRef = doc(db, PRODUCTS_COLLECTION, productId);
+            const productDoc = await firestoreTransaction.get(productRef);
+            if (productDoc.exists()) {
+                const product = productDoc.data();
+                const batches: Batch[] = product.batches || [];
+                
+                for (const restore of restores) {
+                    const batchIndex = batches.findIndex(b => b.id === restore.batchId);
+                    if (batchIndex > -1) {
+                        batches[batchIndex].quantity += restore.quantity;
+                    } else {
+                        batches.push({
+                            id: restore.batchId,
+                            price: restore.price,
+                            quantity: restore.quantity,
+                            expiryDate: new Date().toISOString(),
+                            receivedDate: new Date().toISOString()
+                        });
+                    }
+                }
+                firestoreTransaction.update(productRef, { batches });
+            }
+        }
+
+        for (const id of transactionIds) {
+            const transactionRef = doc(db, TRANSACTIONS_COLLECTION, id);
+            firestoreTransaction.delete(transactionRef);
         }
     });
 };
@@ -441,3 +445,5 @@ export const listenToTransactions = (callback: (transactions: Transaction[]) => 
   });
   return unsubscribe;
 };
+
+    

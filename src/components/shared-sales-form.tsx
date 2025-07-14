@@ -10,23 +10,25 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
 import { Calendar as CalendarIcon, Trash2, Download, Search, Minus, Plus } from 'lucide-react';
 import Image from 'next/image';
 import { addTransaction } from '@/lib/db';
 import { ScrollArea } from './ui/scroll-area';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Calendar } from './ui/calendar';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { useRouter } from 'next/navigation';
 import { revalidateSalesPaths } from '@/app/actions/revalidate';
+import { Badge } from './ui/badge';
 
 type CartItem = {
-  product: Product;
+  productId: string;
+  productName: string;
+  batch: Batch;
   quantity: number;
-  price: number; // Price at the time of adding to cart
 };
 
 export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[], groups: string[] }) {
@@ -62,8 +64,11 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
   
   // When group changes, filter cart to remove items not in the new group
   React.useEffect(() => {
-    setCart(prevCart => prevCart.filter(item => productsInView.some(p => p.id === item.product.id)));
-  }, [productsInView]);
+    setCart(prevCart => prevCart.filter(item => {
+        const product = allProducts.find(p => p.id === item.productId);
+        return product && product.group === selectedGroup;
+    }));
+  }, [selectedGroup, allProducts]);
 
 
   const searchedProducts = productsInView.filter(p =>
@@ -80,46 +85,59 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
       .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime())[0];
   };
 
-  const addToCart = (productId: string) => {
-    const product = productsInView.find(p => p.id === productId);
-    if (!product) return;
-    
-    const fefoBatch = getFEFOBatch(product);
-    if (!fefoBatch) {
-      toast({ variant: 'destructive', title: "Out of stock" });
-      return;
+  const addOrUpdateCart = (product: Product, batch: Batch, quantity: number) => {
+    setCart(currentCart => {
+        const existingItemIndex = currentCart.findIndex(
+            item => item.productId === product.id && item.batch.id === batch.id
+        );
+
+        if (quantity <= 0) {
+            // If quantity is zero or less, remove the item
+            return currentCart.filter((_, index) => index !== existingItemIndex);
+        }
+
+        if (existingItemIndex > -1) {
+            // Update quantity of existing item
+            const newCart = [...currentCart];
+            newCart[existingItemIndex] = { ...newCart[existingItemIndex], quantity };
+            return newCart;
+        } else {
+            // Add new item to cart
+            return [...currentCart, { productId: product.id, productName: product.name, batch, quantity }];
+        }
+    });
+};
+
+
+const updateQuantity = (productId: string, batchId: string, newQuantity: number) => {
+    const itemInCart = cart.find(item => item.productId === productId && item.batch.id === batchId);
+    if (!itemInCart) return;
+
+    if (newQuantity <= 0) {
+        // Remove from cart if quantity is 0 or less
+        setCart(cart.filter(item => !(item.productId === productId && item.batch.id === batchId)));
+        return;
     }
 
-    const existingItem = cart.find(item => item.product.id === productId);
-    if (!existingItem) {
-      if (product.stock > 0) {
-        setCart([...cart, { product, quantity: 1, price: fefoBatch.price }]);
-      }
-    }
-  };
-
-  const updateQuantity = (productId: string, quantity: number) => {
-    const product = allProducts.find(p => p.id === productId); // Check against allProducts
-    if (!product) return;
-
-    if (quantity < 0) {
-      return; // Do nothing for negative values
+    if (newQuantity > itemInCart.batch.quantity) {
+        toast({
+            variant: 'destructive',
+            title: 'Not enough stock in this batch',
+            description: `Quantity set to max available: ${itemInCart.batch.quantity}`,
+        });
+        setCart(cart.map(item => item.batch.id === batchId ? { ...item, quantity: itemInCart.batch.quantity } : item));
+        return;
     }
 
-    if (quantity > product.stock) {
-      toast({ variant: 'destructive', title: "Not enough stock", description: `Quantity has been set to the maximum available: ${product.stock}` });
-      setCart(cart.map(item => item.product.id === productId ? { ...item, quantity: product.stock } : item));
-      return;
-    }
-    
-    setCart(cart.map(item => item.product.id === productId ? { ...item, quantity } : item));
-  };
+    setCart(cart.map(item => item.batch.id === batchId ? { ...item, quantity: newQuantity } : item));
+};
 
-  const removeFromCart = (productId: string) => {
-    setCart(cart.filter(item => item.product.id !== productId));
+
+  const removeFromCart = (batchId: string) => {
+    setCart(cart.filter(item => item.batch.id !== batchId));
   };
   
-  const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const total = cart.reduce((sum, item) => sum + item.batch.price * item.quantity, 0);
 
   React.useEffect(() => {
     if (paymentMethod === 'Online' && total > 0) {
@@ -142,13 +160,13 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
 
   const getSaleGroup = () => {
     if (isUserAdmin) {
-      // If admin and cart has items from one group, use that group
-      const cartGroups = new Set(cart.map(item => item.product.group));
+      const cartProductIds = [...new Set(cart.map(item => item.productId))];
+      const cartProducts = allProducts.filter(p => cartProductIds.includes(p.id));
+      const cartGroups = new Set(cartProducts.map(p => p.group));
+      
       if (cartGroups.size === 1) {
         return cartGroups.values().next().value;
       }
-      // If multiple groups or no items, prompt admin to resolve (or handle as per business logic)
-      // For now, we'll prevent sale if ambiguous
       return null;
     }
     return user?.group;
@@ -174,10 +192,11 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
             items: cart
               .filter(item => item.quantity > 0)
               .map(item => ({
-                productId: item.product.id,
-                name: item.product.name,
+                productId: item.productId,
+                name: item.productName,
                 quantity: item.quantity,
-                price: item.price,
+                price: item.batch.price,
+                batchId: item.batch.id, // Include batch ID
             })),
             total,
             paymentMethod: method,
@@ -342,29 +361,34 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                       {searchedProducts.map(p => {
                           const fefoBatch = getFEFOBatch(p);
                           return (
-                          <Card key={p.id} className="flex flex-col">
-                              <CardHeader className="p-3 flex-grow">
-                                  <div className='min-h-[2.5rem]'>
-                                    <CardTitle className="text-base font-semibold leading-tight">{p.name}</CardTitle>
-                                  </div>
-                                  <div className="mt-2">
-                                      <CardDescription>Stock: {p.stock}</CardDescription>
-                                      <p className="font-semibold text-lg pt-1">
-                                          {fefoBatch ? `₹${fefoBatch.price.toFixed(2)}` : 'N/A'}
-                                      </p>
-                                  </div>
-                              </CardHeader>
-                              <CardFooter className="p-3 pt-0">
-                                  <Button 
-                                      className="w-full"
-                                      size="sm"
-                                      onClick={() => addToCart(p.id)}
-                                      disabled={p.stock === 0 || !!cart.find(item => item.product.id === p.id)}
-                                  >
-                                      {cart.find(item => item.product.id === p.id) ? 'Added' : 'Add to Cart'}
-                                  </Button>
-                              </CardFooter>
-                          </Card>
+                          <Dialog key={p.id}>
+                            <DialogTrigger asChild>
+                                <Card className="flex flex-col cursor-pointer hover:border-primary transition-colors">
+                                    <CardHeader className="p-3 flex-grow">
+                                        <div className='min-h-[2.5rem]'>
+                                          <CardTitle className="text-base font-semibold leading-tight">{p.name}</CardTitle>
+                                        </div>
+                                        <div className="mt-2">
+                                            <CardDescription>Stock: {p.stock}</CardDescription>
+                                            <p className="font-semibold text-lg pt-1">
+                                                {fefoBatch ? `₹${fefoBatch.price.toFixed(2)}` : 'N/A'}
+                                            </p>
+                                        </div>
+                                    </CardHeader>
+                                    <CardFooter className="p-3 pt-0">
+                                        <Button 
+                                            className="w-full"
+                                            size="sm"
+                                            disabled={p.stock === 0}
+                                            variant={p.stock > 0 ? "default" : "secondary"}
+                                        >
+                                            {p.stock > 0 ? 'Select Batch' : 'Out of Stock'}
+                                        </Button>
+                                    </CardFooter>
+                                </Card>
+                            </DialogTrigger>
+                             <BatchSelectionDialog product={p} cart={cart} onAddToCart={addOrUpdateCart} />
+                          </Dialog>
                       )})}
                       {searchedProducts.length === 0 && (
                           <div className="text-muted-foreground col-span-full text-center py-4">
@@ -390,10 +414,12 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                     {cart.length > 0 ? (
                         <div className="p-2 space-y-2">
                           {cart.map(item => (
-                              <div key={item.product.id} className="flex items-center gap-2 p-2 rounded-lg border">
+                              <div key={item.batch.id} className="flex items-center gap-2 p-2 rounded-lg border">
                                   <div className="flex-1">
-                                      <p className="font-medium text-sm">{item.product.name}</p>
-                                      <p className="text-xs text-muted-foreground">₹{item.price.toFixed(2)}</p>
+                                      <p className="font-medium text-sm">{item.productName}</p>
+                                      <p className="text-xs text-muted-foreground">
+                                        Batch: {item.batch.id} | Price: ₹{item.batch.price.toFixed(2)}
+                                      </p>
                                   </div>
                                   
                                   <div className="flex items-center border rounded-md">
@@ -402,7 +428,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                                       variant="ghost"
                                       size="icon"
                                       className="h-8 w-8"
-                                      onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
+                                      onClick={() => updateQuantity(item.productId, item.batch.id, item.quantity - 1)}
                                       disabled={item.quantity <= 1}
                                     >
                                       <Minus className="h-4 w-4" />
@@ -411,24 +437,24 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                                       type="number"
                                       className="w-12 h-8 text-center p-0 border-0 bg-transparent focus-visible:ring-0 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                       value={item.quantity}
-                                      onChange={(e) => updateQuantity(item.product.id, parseInt(e.target.value) || 0)}
+                                      onChange={(e) => updateQuantity(item.productId, item.batch.id, parseInt(e.target.value) || 0)}
                                       min={1}
-                                      max={item.product.stock}
+                                      max={item.batch.quantity}
                                     />
                                     <Button
                                       type="button"
                                       variant="ghost"
                                       size="icon"
                                       className="h-8 w-8"
-                                      onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
-                                      disabled={item.quantity >= item.product.stock}
+                                      onClick={() => updateQuantity(item.productId, item.batch.id, item.quantity + 1)}
+                                      disabled={item.quantity >= item.batch.quantity}
                                     >
                                       <Plus className="h-4 w-4" />
                                     </Button>
                                   </div>
 
-                                  <p className="w-20 font-medium text-right text-sm">₹{(item.price * item.quantity).toFixed(2)}</p>
-                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeFromCart(item.product.id)}>
+                                  <p className="w-20 font-medium text-right text-sm">₹{(item.batch.price * item.quantity).toFixed(2)}</p>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeFromCart(item.batch.id)}>
                                       <Trash2 className="h-4 w-4 text-destructive" />
                                   </Button>
                               </div>
@@ -521,3 +547,87 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
     </>
   );
 }
+
+function BatchSelectionDialog({ product, cart, onAddToCart }: { product: Product, cart: CartItem[], onAddToCart: (product: Product, batch: Batch, quantity: number) => void }) {
+    const [selectedBatch, setSelectedBatch] = React.useState<Batch | null>(null);
+    const [quantity, setQuantity] = React.useState(1);
+
+    const availableBatches = product.batches
+        .filter(b => b.quantity > 0)
+        .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+
+    React.useEffect(() => {
+        if (selectedBatch) {
+            const itemInCart = cart.find(item => item.batch.id === selectedBatch.id);
+            setQuantity(itemInCart ? itemInCart.quantity : 1);
+        } else {
+            setQuantity(1);
+        }
+    }, [selectedBatch, cart]);
+
+    const handleAddToCart = () => {
+        if (selectedBatch) {
+            onAddToCart(product, selectedBatch, quantity);
+        }
+    };
+    
+    return (
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>Select Batch for {product.name}</DialogTitle>
+                <DialogDescription>Choose a batch to add to your cart. Available stock is shown.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+                <RadioGroup onValueChange={(batchId) => setSelectedBatch(availableBatches.find(b => b.id === batchId) || null)}>
+                    <div className="space-y-2">
+                        {availableBatches.map(batch => (
+                            <Label key={batch.id} htmlFor={batch.id} className="flex items-center gap-4 border rounded-md p-3 cursor-pointer has-[:checked]:bg-primary/10 has-[:checked]:border-primary">
+                                <RadioGroupItem value={batch.id} id={batch.id} />
+                                <div className="flex-1">
+                                    <p className="font-semibold">Batch: {batch.id}</p>
+                                    <div className="text-sm text-muted-foreground flex justify-between">
+                                        <span>Price: ₹{batch.price.toFixed(2)}</span>
+                                        <span>Stock: {batch.quantity}</span>
+                                        <span>Exp: {format(parseISO(batch.expiryDate), 'dd/MM/yy')}</span>
+                                    </div>
+                                </div>
+                            </Label>
+                        ))}
+                    </div>
+                </RadioGroup>
+
+                {selectedBatch && (
+                    <div className="flex items-center gap-4">
+                        <Label htmlFor="quantity" className="flex-shrink-0">Quantity:</Label>
+                        <div className="flex items-center border rounded-md">
+                            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setQuantity(q => Math.max(1, q - 1))}><Minus className="h-4 w-4"/></Button>
+                            <Input
+                                id="quantity"
+                                type="number"
+                                className="w-16 h-9 text-center p-0 border-0 bg-transparent focus-visible:ring-0 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                value={quantity}
+                                onChange={(e) => setQuantity(parseInt(e.target.value) || 1)}
+                                min={1}
+                                max={selectedBatch.quantity}
+                            />
+                            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setQuantity(q => Math.min(selectedBatch.quantity, q + 1))}><Plus className="h-4 w-4"/></Button>
+                        </div>
+                    </div>
+                )}
+            </div>
+            <DialogFooter>
+                <DialogTrigger asChild>
+                    <Button variant="outline">Cancel</Button>
+                </DialogTrigger>
+                <DialogTrigger asChild>
+                    <Button onClick={handleAddToCart} disabled={!selectedBatch || quantity <= 0 || quantity > (selectedBatch?.quantity || 0)}>
+                        {cart.some(item => item.batch.id === selectedBatch?.id) ? 'Update Cart' : 'Add to Cart'}
+                    </Button>
+                </DialogTrigger>
+            </DialogFooter>
+        </DialogContent>
+    );
+}
+
+
+    

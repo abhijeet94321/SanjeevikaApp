@@ -385,12 +385,13 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
                 <TableCell>
                     <div className="flex flex-col gap-1 text-xs">
                         {product.batches?.sort((a,b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime()).map(batch => (
-                            <Badge key={batch.id} variant="secondary" className="grid grid-cols-2 h-auto whitespace-nowrap gap-x-2">
-                                <span className="font-semibold text-left">₹{batch.price.toFixed(2)}</span>
-                                <span className="text-right">{batch.quantity} units</span>
-                                <div className="text-left col-span-2 flex justify-between">
-                                    {batch.receivedDate && <span className="block">Rec: {format(new Date(batch.receivedDate), "dd/MM/yy")}</span>}
-                                    {batch.expiryDate && <span className="block">Exp: {format(new Date(batch.expiryDate), "dd/MM/yy")}</span>}
+                           <Badge key={batch.id} variant="secondary" className="grid grid-cols-2 h-auto whitespace-nowrap gap-x-2 py-1 px-2">
+                                <span className="font-semibold text-left col-span-2">Batch: {batch.id}</span>
+                                <div className="text-left font-medium">₹{batch.price.toFixed(2)}</div>
+                                <div className="text-right">{batch.quantity} units</div>
+                                <div className="text-left col-span-2 flex justify-between text-muted-foreground">
+                                    {batch.receivedDate && <span>Rec: {format(parseISO(batch.receivedDate), "dd/MM/yy")}</span>}
+                                    {batch.expiryDate && <span>Exp: {format(parseISO(batch.expiryDate), "dd/MM/yy")}</span>}
                                 </div>
                             </Badge>
                         ))}
@@ -634,3 +635,5 @@ function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: Prod
         </DialogContent>
     )
 }
+
+    
