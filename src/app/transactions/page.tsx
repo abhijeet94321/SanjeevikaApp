@@ -10,15 +10,15 @@ import type { User } from '@/lib/data';
 
 
 async function getAuthenticatedUser(): Promise<User | null> {
-    const userCookie = cookies().get('sanjeevika-user');
+    const userCookie = cookies().get('verdant-sales-user');
     if (!userCookie) return null;
     
     try {
         const user = JSON.parse(userCookie.value) as User;
         if (!user || !user.id) return null;
         // Fetch the latest user data to ensure it's not stale
-        const dbUser = await getUsers();
-        return dbUser.find(u => u.id === user.id) || null;
+        const dbUsers = await getUsers();
+        return dbUsers.find(u => u.id === user.id) || null;
     } catch {
         return null;
     }
@@ -48,12 +48,12 @@ export default async function TransactionsPage() {
   }
 
   return (
-    <Card>
+    <Card className="h-full flex flex-col">
       <CardHeader>
         <CardTitle>Transaction History</CardTitle>
         <CardDescription>View all your past sales and filter them as needed.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex-1 min-h-0">
         <RepTransactionList 
           initialTransactions={repTransactions}
           user={user}

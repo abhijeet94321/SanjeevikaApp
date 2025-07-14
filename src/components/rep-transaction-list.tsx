@@ -47,7 +47,7 @@ export function RepTransactionList({
 
     const filteredTransactions = transactions.filter(t => {
         const paymentMatch = filterPayment === 'all' || t.paymentMethod === filterPayment;
-        const dateMatch = !filterDate || new Date(t.date).toLocaleDateString('en-CA') === format(filterDate, 'yyyy-MM-dd');
+        const dateMatch = !filterDate || new Date(t.date).toISOString().startsWith(format(filterDate, 'yyyy-MM-dd'));
         return paymentMatch && dateMatch;
     });
 
@@ -75,15 +75,6 @@ export function RepTransactionList({
     };
 
     const handleExport = () => {
-        if (filteredTransactions.length === 0) {
-            toast({
-                variant: 'destructive',
-                title: 'No Data to Export',
-                description: 'There are no transactions matching the current filters.',
-            });
-            return;
-        }
-
         const escapeCsvField = (field: any): string => {
             if (field === null || field === undefined) {
                 return '';
@@ -96,9 +87,11 @@ export function RepTransactionList({
         };
 
         const headers = ['ID', 'Date', 'Group', 'Rep', 'Buyer Name', 'Items', 'Payment Method', 'Total'];
-        const csvRows = [
-            headers.join(','),
-            ...filteredTransactions.map(t => {
+        
+        let csvRows = [headers.join(',')];
+
+        if (filteredTransactions.length > 0) {
+            const dataRows = filteredTransactions.map(t => {
                 const itemsString = t.items.map(i => `${i.name} (x${i.quantity})`).join('; ');
                 const dateString = new Date(t.date).toLocaleString();
                 
@@ -112,8 +105,9 @@ export function RepTransactionList({
                     escapeCsvField(t.paymentMethod),
                     escapeCsvField(t.total.toFixed(2))
                 ].join(',');
-            })
-        ];
+            });
+            csvRows = [...csvRows, ...dataRows];
+        }
 
         const csvContent = csvRows.join('\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -128,7 +122,7 @@ export function RepTransactionList({
 
         toast({
             title: 'Export Successful',
-            description: `${filteredTransactions.length} transactions have been exported to CSV.`,
+            description: `${filteredTransactions.length} transactions have been exported.`,
         });
     };
 
@@ -213,7 +207,6 @@ export function RepTransactionList({
                         <TableHeader>
                             <TableRow>
                                 <TableHead>Date</TableHead>
-                                <TableHead>Rep</TableHead>
                                 <TableHead>Items</TableHead>
                                 <TableHead>Buyer</TableHead>
                                 <TableHead>Payment</TableHead>
@@ -226,7 +219,6 @@ export function RepTransactionList({
                                 filteredTransactions.map(t => (
                                     <TableRow key={t.id}>
                                         <TableCell className="whitespace-nowrap">{new Date(t.date).toLocaleDateString()}</TableCell>
-                                        <TableCell className="whitespace-nowrap">{t.rep}</TableCell>
                                         <TableCell className="max-w-xs whitespace-normal">
                                             {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
                                         </TableCell>
@@ -246,7 +238,7 @@ export function RepTransactionList({
                                 ))
                             ) : (
                                 <TableRow>
-                                    <TableCell colSpan={7} className="h-24 text-center">
+                                    <TableCell colSpan={6} className="h-24 text-center">
                                         No transactions found.
                                     </TableCell>
                                 </TableRow>
