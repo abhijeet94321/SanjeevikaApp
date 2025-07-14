@@ -7,6 +7,9 @@ const withPWA = withPWAInit({
   register: true,
   skipWaiting: true,
   disable: false,
+  fallbacks: {
+    document: '/offline',
+  },
 });
 
 const nextConfig: NextConfig = {
