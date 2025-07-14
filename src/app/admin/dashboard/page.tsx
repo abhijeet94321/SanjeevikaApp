@@ -5,9 +5,10 @@ import { getProducts, getTransactions } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { DollarSign, Wallet, QrCode, TrendingUp } from "lucide-react";
+import { DollarSign, Wallet, QrCode, TrendingUp, Turtle } from "lucide-react";
 import type { Product, Transaction } from "@/lib/data";
 import { ExpiryAlert } from "@/components/expiry-alert";
+import { formatDistanceToNow } from 'date-fns';
 
 export default async function AdminDashboard() {
   const [products, transactions] = await Promise.all([
@@ -46,6 +47,32 @@ export default async function AdminDashboard() {
           }))
   );
 
+  // Logic for Slow-Moving Products
+  const lastSaleDateMap = new Map<string, string>();
+  transactions.forEach(t => {
+      t.items.forEach(item => {
+          if (!lastSaleDateMap.has(item.productId) || new Date(t.date) > new Date(lastSaleDateMap.get(item.productId)!)) {
+              lastSaleDateMap.set(item.productId, t.date);
+          }
+      });
+  });
+
+  const ninetyDaysAgo = new Date();
+  ninetyDaysAgo.setDate(now.getDate() - 90);
+
+  const slowMovingProducts = products
+      .map(p => ({
+          ...p,
+          lastSold: lastSaleDateMap.get(p.id)
+      }))
+      .filter(p => !p.lastSold || new Date(p.lastSold) < ninetyDaysAgo)
+      .sort((a, b) => {
+          if (!a.lastSold) return -1; // Never sold products first
+          if (!b.lastSold) return 1;
+          return new Date(a.lastSold).getTime() - new Date(b.lastSold).getTime();
+      })
+      .slice(0, 5); // Limit to top 5
+
 
   return (
     <div className="space-y-6 py-4">
@@ -77,40 +104,73 @@ export default async function AdminDashboard() {
         />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent Transactions</CardTitle>
-          <CardDescription>An overview of the latest sales across all groups.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Group</TableHead>
-                <TableHead>Rep</TableHead>
-                <TableHead>Items</TableHead>
-                <TableHead>Payment</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {transactions.slice(0, 5).map(t => (
-                <TableRow key={t.id}>
-                  <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{t.group}</Badge>
-                  </TableCell>
-                  <TableCell>{t.rep}</TableCell>
-                  <TableCell>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</TableCell>
-                  <TableCell>{t.paymentMethod}</TableCell>
-                  <TableCell className="text-right">₹{t.total.toFixed(2)}</TableCell>
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+            <CardHeader>
+            <CardTitle>Recent Transactions</CardTitle>
+            <CardDescription>An overview of the latest sales across all groups.</CardDescription>
+            </CardHeader>
+            <CardContent>
+            <Table>
+                <TableHeader>
+                <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Group</TableHead>
+                    <TableHead>Items</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                </TableHeader>
+                <TableBody>
+                {transactions.slice(0, 5).map(t => (
+                    <TableRow key={t.id}>
+                    <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
+                    <TableCell>
+                        <Badge variant="outline">{t.group}</Badge>
+                    </TableCell>
+                    <TableCell>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</TableCell>
+                    <TableCell className="text-right">₹{t.total.toFixed(2)}</TableCell>
+                    </TableRow>
+                ))}
+                </TableBody>
+            </Table>
+            </CardContent>
+        </Card>
+
+        <Card>
+            <CardHeader>
+                <div className="flex items-center gap-2">
+                    <Turtle className="h-5 w-5 text-muted-foreground" />
+                    <CardTitle>Slow-Moving Products</CardTitle>
+                </div>
+                <CardDescription>Products that haven't sold in over 90 days.</CardDescription>
+            </CardHeader>
+            <CardContent>
+                 {slowMovingProducts.length > 0 ? (
+                    <div className="space-y-3">
+                    {slowMovingProducts.map(p => (
+                        <div key={p.id} className="flex items-center justify-between">
+                            <div>
+                                <p className="font-medium">{p.name}</p>
+                                <p className="text-sm text-muted-foreground">
+                                    {p.lastSold 
+                                        ? `Last sold ${formatDistanceToNow(new Date(p.lastSold), { addSuffix: true })}`
+                                        : 'Never sold'
+                                    }
+                                </p>
+                            </div>
+                            <Badge variant="secondary">{p.stock} in stock</Badge>
+                        </div>
+                    ))}
+                    </div>
+                ) : (
+                    <div className="text-center text-muted-foreground py-6">
+                        <p>No slow-moving products found. Great job!</p>
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+      </div>
+
     </div>
   );
 }
