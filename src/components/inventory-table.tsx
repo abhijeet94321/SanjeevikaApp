@@ -217,8 +217,8 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             row.price, 
             row.id, 
             row.quantity, 
-            format(parseISO(row.expiryDate), 'yyyy-MM-dd'),
-            format(parseISO(row.receivedDate), 'yyyy-MM-dd')
+            row.expiryDate ? format(parseISO(row.expiryDate), 'yyyy-MM-dd') : '',
+            row.receivedDate ? format(parseISO(row.receivedDate), 'yyyy-MM-dd') : ''
         ].join(',')
       )
     ].join('\n');
@@ -368,8 +368,8 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
                             <Badge key={batch.id} variant="secondary" className="flex justify-between h-auto whitespace-nowrap">
                                 <span>{batch.quantity} units</span>
                                 <div className="text-right">
-                                    <span className="block">Rec: {format(new Date(batch.receivedDate), "dd/MM/yy")}</span>
-                                    <span className="block">Exp: {format(new Date(batch.expiryDate), "dd/MM/yy")}</span>
+                                    {batch.receivedDate && <span className="block">Rec: {format(new Date(batch.receivedDate), "dd/MM/yy")}</span>}
+                                    {batch.expiryDate && <span className="block">Exp: {format(new Date(batch.expiryDate), "dd/MM/yy")}</span>}
                                 </div>
                             </Badge>
                         ))}
