@@ -1,4 +1,5 @@
 
+
 import type { Product, Transaction, User } from './data';
 import { db } from './firebase';
 import { 

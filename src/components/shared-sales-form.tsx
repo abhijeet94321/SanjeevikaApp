@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from 'react';
@@ -19,6 +20,8 @@ import { Calendar } from './ui/calendar';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { useRouter } from 'next/navigation';
+import { revalidateSalesPaths } from '@/app/actions/revalidate';
 
 type CartItem = {
   product: Product;
@@ -28,6 +31,7 @@ type CartItem = {
 export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[], groups: string[] }) {
   const { user } = useAuth();
   const { toast } = useToast();
+  const router = useRouter();
 
   const isUserAdmin = user?.role === 'admin';
   const initialGroup = isUserAdmin ? 'all' : user?.group;
@@ -171,6 +175,8 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
         }
         
         await addTransaction(transactionPayload);
+        
+        await revalidateSalesPaths(user?.role === 'admin');
 
         toast({ title: "Sale Processed!", description: `${method} sale of ₹${total.toFixed(2)} completed.` });
         
@@ -179,6 +185,9 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
         setBuyerName('');
         setSaleDate(new Date());
         setPaymentMethod('Cash');
+        
+        // Refresh the page to show updated data from server components
+        router.refresh();
 
       } catch (error) {
           console.error("Sale processing failed:", error);
@@ -219,7 +228,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
         return '';
     }
     const stringField = String(field);
-    if (stringField.search(/("|,|\n)/g) >= 0) {
+    if (stringField.search(/("|,|\\n)/g) >= 0) {
         return `"${stringField.replace(/"/g, '""')}"`;
     }
     return stringField;
@@ -247,11 +256,11 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
         ].join(','))
     ];
     
-    const csvContent = csvRows.join('\n');
+    const csvContent = csvRows.join('\\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
-    const filename = `sanjeevika-inventory-${selectedGroup?.toLowerCase().replace(/\s+/g, '-')}.csv`;
+    const filename = `sanjeevika-inventory-${selectedGroup?.toLowerCase().replace(/\\s+/g, '-')}.csv`;
     link.setAttribute('href', url);
     link.setAttribute('download', filename);
     link.style.visibility = 'hidden';
@@ -266,7 +275,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
     <>
       <div className="flex flex-col lg:flex-row gap-6">
         <div className="lg:w-2/3">
-          <Card className="shadow-none border-0 rounded-none">
+          <Card className="shadow-none border-0 rounded-none lg:border lg:rounded-lg lg:shadow-sm">
             <CardHeader>
               <div className="flex flex-col sm:flex-row justify-between sm:items-start gap-2">
                 <div>
@@ -481,7 +490,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-center p-4">
-            <Image src="https://github.com/abhijeet94321/sanjeevika-assets/raw/main/111.jpg" alt="Scan to Pay QR Code" width={300} height={300} />
+            <Image data-ai-hint="qr code" src="https://github.com/abhijeet94321/sanjeevika-assets/raw/main/111.jpg" alt="Scan to Pay QR Code" width={300} height={300} />
           </div>
           <Button onClick={handleQrPaymentSuccess} className="w-full" disabled={isProcessing}>
             {isProcessing ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Confirm Payment & Process Sale'}

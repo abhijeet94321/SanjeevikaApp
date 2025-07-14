@@ -1,3 +1,4 @@
+
 'use server';
 import { getProducts, getTransactions } from "@/lib/db";
 import { InventoryTable } from "@/components/inventory-table";

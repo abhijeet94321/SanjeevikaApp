@@ -1,45 +1,39 @@
-"use client"
+
+'use server';
 import React from "react";
-import { useAuth } from "@/hooks/use-auth";
 import { DashboardCard } from "@/components/dashboard-card";
-import { listenToProducts, listenToTransactions } from "@/lib/db";
+import { getProducts, getTransactions, getUsers } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DollarSign, Wallet, QrCode, TrendingUp } from "lucide-react";
-import type { Product, Transaction } from "@/lib/data";
+import type { Product, Transaction, User } from "@/lib/data";
+import { cookies } from 'next/headers';
 
-export default function RepDashboard() {
-  const { user } = useAuth();
-  const [products, setProducts] = React.useState<Product[]>([]);
-  const [transactions, setTransactions] = React.useState<Transaction[]>([]);
-  const [loading, setLoading] = React.useState(true);
 
-  React.useEffect(() => {
-    if (user) {
-      setLoading(true);
-      let productsLoaded = false;
-      let transactionsLoaded = false;
-      
-      const unsubProducts = listenToProducts((data) => {
-        setProducts(data);
-        productsLoaded = true;
-        if (transactionsLoaded) setLoading(false);
-      });
-
-      const unsubTransactions = listenToTransactions((data) => {
-        setTransactions(data);
-        transactionsLoaded = true;
-        if (productsLoaded) setLoading(false);
-      });
-      
-      return () => {
-        unsubProducts();
-        unsubTransactions();
-      };
+async function getAuthenticatedUser(): Promise<User | null> {
+    const userCookie = cookies().get('verdant-sales-user');
+    if (!userCookie) return null;
+    
+    try {
+        const user = JSON.parse(userCookie.value) as User;
+        if (!user || !user.id) return null;
+        // Fetch the latest user data to ensure it's not stale
+        const dbUser = await getUsers();
+        return dbUser.find(u => u.id === user.id) || null;
+    } catch {
+        return null;
     }
-  }, [user]);
+}
 
-  if (loading || !user) return (
+
+export default async function RepDashboard() {
+  const user = await getAuthenticatedUser();
+  const [products, transactions] = await Promise.all([
+      getProducts(),
+      getTransactions()
+  ]);
+
+  if (!user) return (
     <div className="flex h-screen w-full items-center justify-center bg-background">
       <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
     </div>

@@ -12,7 +12,7 @@ export default async function AdminTransactionsPage() {
   async function handleDataChange() {
     'use server';
     revalidatePath('/admin/transactions');
-    revalidatePath('/admin/inventory'); // Also revalidate inventory as stock changes
+    revalidatePath('/admin/inventory');
   }
 
   return (
