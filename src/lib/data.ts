@@ -1,11 +1,18 @@
 
+export type Batch = {
+  id: string;
+  quantity: number;
+  expiryDate: string; // ISO string format
+};
+
 export type Product = {
   id: string;
-  name: string;
+  name:string;
   group: string;
-  stock: number; // Current available stock
-  stockReceived: number; // Total stock ever received
   price: number;
+  batches: Batch[];
+  // Aggregate fields for easier display, calculated from batches
+  stock: number; 
 };
 
 export type Transaction = {

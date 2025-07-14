@@ -1,6 +1,5 @@
 
-
-import type { Product, Transaction, User } from './data';
+import type { Product, Transaction, User, Batch } from './data';
 import { db } from './firebase';
 import { 
   collection, 
@@ -24,29 +23,46 @@ const PRODUCTS_COLLECTION = 'products';
 const TRANSACTIONS_COLLECTION = 'transactions';
 const USERS_COLLECTION = 'users';
 
+const calculateStockFromBatches = (batches: Batch[]): number => {
+    return batches.reduce((total, batch) => total + batch.quantity, 0);
+};
+
 // Product functions
 export const getProducts = async (): Promise<Product[]> => {
   const productsCol = collection(db, PRODUCTS_COLLECTION);
   const productSnapshot = await getDocs(query(productsCol, orderBy('name', 'asc')));
-  const productList = productSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Product));
+  const productList = productSnapshot.docs.map(doc => {
+      const data = doc.data();
+      const batches = data.batches || [];
+      return { 
+          id: doc.id, 
+          ...data,
+          batches,
+          stock: calculateStockFromBatches(batches)
+      } as Product
+  });
   return productList;
 };
 
-export const addProduct = async (productData: Omit<Product, 'id'>): Promise<Product> => {
+export const addProduct = async (productData: Omit<Product, 'id' | 'stock'>): Promise<Product> => {
   const productsCol = collection(db, PRODUCTS_COLLECTION);
   const dataToAdd = {
-    ...productData,
-    stockReceived: productData.stockReceived ?? productData.stock,
+    name: productData.name,
+    group: productData.group,
+    price: productData.price,
+    batches: productData.batches || [],
   };
   const docRef = await addDoc(productsCol, dataToAdd);
-  return { id: docRef.id, ...dataToAdd };
+  return { 
+      id: docRef.id, 
+      ...dataToAdd, 
+      stock: calculateStockFromBatches(dataToAdd.batches) 
+  };
 };
 
-export const updateProduct = async (product: Product): Promise<Product> => {
-  const productDoc = doc(db, PRODUCTS_COLLECTION, product.id);
-  const { id, ...productData } = product;
-  await updateDoc(productDoc, productData);
-  return product;
+export const updateProduct = async (productId: string, data: Partial<Omit<Product, 'id' | 'stock'>>): Promise<void> => {
+  const productDoc = doc(db, PRODUCTS_COLLECTION, productId);
+  await updateDoc(productDoc, data);
 };
 
 export const deleteProduct = async (productId: string): Promise<void> => {
@@ -99,9 +115,8 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
   }
   
   await runTransaction(db, async (transaction) => {
-    const productUpdates: { ref: any, newStock: number }[] = [];
+    const productUpdates: { ref: any, newBatches: Batch[] }[] = [];
     
-    // 1. All READS must happen before any writes
     for (const item of transactionData.items) {
       const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
       const productDoc = await transaction.get(productRef);
@@ -110,22 +125,41 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
         throw new Error(`Product with ID ${item.productId} does not exist!`);
       }
       
-      const currentStock = productDoc.data().stock;
-      const newStock = currentStock - item.quantity;
+      const productData = productDoc.data();
+      const currentBatches: Batch[] = (productData.batches || []).sort(
+          (a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime()
+      );
+      const currentStock = calculateStockFromBatches(currentBatches);
       
-      if (newStock < 0) {
-        throw new Error(`Not enough stock for ${item.name}. Available: ${currentStock}, Requested: ${item.quantity}`);
+      if (currentStock < item.quantity) {
+          throw new Error(`Not enough stock for ${item.name}. Available: ${currentStock}, Requested: ${item.quantity}`);
       }
       
-      productUpdates.push({ ref: productRef, newStock });
+      let quantityToDeduct = item.quantity;
+      const newBatches: Batch[] = [];
+
+      for (const batch of currentBatches) {
+          if (quantityToDeduct <= 0) {
+              newBatches.push(batch);
+              continue;
+          }
+
+          if (batch.quantity >= quantityToDeduct) {
+              newBatches.push({ ...batch, quantity: batch.quantity - quantityToDeduct });
+              quantityToDeduct = 0;
+          } else {
+              quantityToDeduct -= batch.quantity;
+              // Batch is fully used, so don't add it back unless it's not empty
+          }
+      }
+      
+      productUpdates.push({ ref: productRef, newBatches: newBatches.filter(b => b.quantity > 0) });
     }
 
-    // 2. All WRITES can happen now
     for (const update of productUpdates) {
-      transaction.update(update.ref, { stock: update.newStock });
+      transaction.update(update.ref, { batches: update.newBatches });
     }
     
-    // 3. Write the new transaction record
     transaction.set(newTransactionRef, transactionPayload);
   });
   
@@ -147,17 +181,24 @@ export const deleteTransaction = async (transactionId: string): Promise<void> =>
 
         const transactionData = transactionDoc.data() as Omit<Transaction, 'id' | 'date'> & { date: Timestamp };
 
-        // Restore stock for each item in the transaction
         for (const item of transactionData.items) {
             const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
             const productDoc = await firestoreTransaction.get(productRef);
             if (productDoc.exists()) {
-                const currentStock = productDoc.data().stock;
-                firestoreTransaction.update(productRef, { stock: currentStock + item.quantity });
+                const product = productDoc.data();
+                // This is a simplified stock restoration. A proper implementation
+                // would need to know which batch to restore to, or create a new one.
+                // For now, we find the first batch and add stock back to it or create a new one.
+                const batches: Batch[] = product.batches || [];
+                if (batches.length > 0) {
+                    batches[0].quantity += item.quantity;
+                } else {
+                    batches.push({ id: crypto.randomUUID(), quantity: item.quantity, expiryDate: new Date().toISOString() });
+                }
+                firestoreTransaction.update(productRef, { batches: batches });
             }
         }
 
-        // Delete the transaction document
         firestoreTransaction.delete(transactionRef);
     });
 };
@@ -166,7 +207,7 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
     if (transactionIds.length === 0) return;
 
     await runTransaction(db, async (firestoreTransaction) => {
-        const productStockUpdates = new Map<string, number>();
+        const productStockRestores = new Map<string, number>();
         const transactionDocRefs = transactionIds.map(id => doc(db, TRANSACTIONS_COLLECTION, id));
         
         const transactionDocs: any[] = [];
@@ -180,28 +221,25 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
         for (const transactionDoc of validTransactionDocs) {
             const transactionData = transactionDoc.data() as Omit<Transaction, 'id' | 'date'> & { date: Timestamp };
             for (const item of transactionData.items) {
-                const currentUpdate = productStockUpdates.get(item.productId) || 0;
-                productStockUpdates.set(item.productId, currentUpdate + item.quantity);
+                const currentRestore = productStockRestores.get(item.productId) || 0;
+                productStockRestores.set(item.productId, currentRestore + item.quantity);
             }
         }
 
-        const productIds = Array.from(productStockUpdates.keys());
+        const productIds = Array.from(productStockRestores.keys());
         if (productIds.length > 0) {
-            const productRefs = productIds.map(id => doc(db, PRODUCTS_COLLECTION, id));
-            
-            const productDocs: any[] = [];
-            for (const ref of productRefs) {
-                productDocs.push(await firestoreTransaction.get(ref));
-            }
-            
-            const productDataMap = new Map(productDocs.filter(d => d.exists()).map(d => [d.id, d.data()]));
-
-            for (const [productId, quantityToRestore] of productStockUpdates.entries()) {
+            for (const [productId, quantityToRestore] of productStockRestores.entries()) {
                 const productRef = doc(db, PRODUCTS_COLLECTION, productId);
-                const currentData = productDataMap.get(productId);
-                if (currentData) {
-                    const currentStock = currentData.stock;
-                    firestoreTransaction.update(productRef, { stock: currentStock + quantityToRestore });
+                const productDoc = await firestoreTransaction.get(productRef);
+                if (productDoc.exists()) {
+                    const product = productDoc.data();
+                    const batches: Batch[] = product.batches || [];
+                    if (batches.length > 0) {
+                        batches[0].quantity += quantityToRestore;
+                    } else {
+                         batches.push({ id: crypto.randomUUID(), quantity: quantityToRestore, expiryDate: new Date().toISOString() });
+                    }
+                    firestoreTransaction.update(productRef, { batches: batches });
                 }
             }
         }
@@ -217,7 +255,6 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
 export const getUsers = async (): Promise<User[]> => {
   const usersCol = collection(db, USERS_COLLECTION);
   const userSnapshot = await getDocs(query(usersCol, orderBy('name', 'asc')));
-  // Note: We deliberately don't return passwords to the client here.
   const userList = userSnapshot.docs.map(doc => {
     const { password, ...userData } = doc.data();
     return { id: doc.id, ...userData } as User;
@@ -277,17 +314,24 @@ export const deleteUser = async (userId: string): Promise<void> => {
     await deleteDoc(userDoc);
 };
 
-
 // Real-time listener functions
 export const listenToProducts = (callback: (products: Product[]) => void) => {
   const productsCol = collection(db, PRODUCTS_COLLECTION);
   const q = query(productsCol, orderBy('name', 'asc'));
   const unsubscribe = onSnapshot(q, (snapshot) => {
-    const productList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Product));
+    const productList = snapshot.docs.map(doc => {
+      const data = doc.data();
+      const batches = data.batches || [];
+      return { 
+        id: doc.id, 
+        ...data,
+        batches,
+        stock: calculateStockFromBatches(batches)
+      } as Product;
+    });
     callback(productList);
   }, (error) => {
     console.error("Error listening to products:", error);
-    // You could add a toast notification here to inform the user
   });
   return unsubscribe;
 };
@@ -307,7 +351,6 @@ export const listenToTransactions = (callback: (transactions: Transaction[]) => 
     callback(transactionList);
   }, (error) => {
     console.error("Error listening to transactions:", error);
-    // You could add a toast notification here to inform the user
   });
   return unsubscribe;
 };

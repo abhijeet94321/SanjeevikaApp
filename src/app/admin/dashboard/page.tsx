@@ -1,3 +1,4 @@
+
 'use server';
 import { DashboardCard } from "@/components/dashboard-card";
 import { getProducts, getTransactions } from "@/lib/db";
@@ -6,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { DollarSign, Wallet, QrCode, TrendingUp } from "lucide-react";
 import type { Product, Transaction } from "@/lib/data";
+import { ExpiryAlert } from "@/components/expiry-alert";
 
 export default async function AdminDashboard() {
   const [products, transactions] = await Promise.all([
@@ -27,8 +29,27 @@ export default async function AdminDashboard() {
     : '';
   const topSellingProduct = products.find(p => p.id === topSellingProductId);
 
+  const now = new Date();
+  const thirtyDaysFromNow = new Date();
+  thirtyDaysFromNow.setDate(now.getDate() + 30);
+
+  const expiringProducts = products.flatMap(p => 
+      p.batches
+          .filter(b => {
+              const expiryDate = new Date(b.expiryDate);
+              return expiryDate > now && expiryDate <= thirtyDaysFromNow;
+          })
+          .map(b => ({
+              productName: p.name,
+              quantity: b.quantity,
+              expiryDate: b.expiryDate
+          }))
+  );
+
+
   return (
     <div className="space-y-6 py-4">
+      <ExpiryAlert expiringProducts={expiringProducts} />
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <DashboardCard 
           title="Total Sales" 
