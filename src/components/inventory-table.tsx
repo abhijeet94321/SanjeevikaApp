@@ -201,15 +201,13 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
       price: p.price
     })));
 
-    if (allBatches.length === 0) {
-      toast({ title: "No Data", description: "There is no inventory to export.", variant: "destructive" });
-      return;
-    }
-
     const headers = ['productId', 'productName', 'group', 'price', 'batchId', 'quantity', 'expiryDate', 'receivedDate'];
-    const csvContent = [
-      headers.join(','),
-      ...allBatches.map(row => 
+    
+    let csvRows = [headers.join(',')];
+    let toastDescription = "The inventory has been exported.";
+
+    if (allBatches.length > 0) {
+      const dataRows = allBatches.map(row => 
         [
             row.productId, 
             row.productName, 
@@ -220,9 +218,13 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
             row.expiryDate ? format(parseISO(row.expiryDate), 'yyyy-MM-dd') : '',
             row.receivedDate ? format(parseISO(row.receivedDate), 'yyyy-MM-dd') : ''
         ].join(',')
-      )
-    ].join('\n');
+      );
+      csvRows = [...csvRows, ...dataRows];
+    } else {
+        toastDescription = "No inventory data to export, but an empty file with headers was downloaded.";
+    }
     
+    const csvContent = csvRows.join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -230,7 +232,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast({ title: "Export Successful", description: "The inventory has been exported." });
+    toast({ title: "Export Initiated", description: toastDescription });
   };
 
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
