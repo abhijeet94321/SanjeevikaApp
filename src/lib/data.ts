@@ -2,6 +2,7 @@
 export type Batch = {
   id: string;
   quantity: number;
+  price: number;
   expiryDate: string; // ISO string format
   receivedDate: string; // ISO string format
 };
@@ -10,7 +11,6 @@ export type Product = {
   id: string;
   name:string;
   group: string;
-  price: number;
   batches: Batch[];
   // Aggregate fields for easier display, calculated from batches
   stock: number; 

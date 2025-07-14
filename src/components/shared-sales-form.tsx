@@ -3,7 +3,7 @@
 
 import * as React from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import type { Product, Transaction } from '@/lib/data';
+import type { Product, Transaction, Batch } from '@/lib/data';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from './ui/button';
@@ -26,6 +26,7 @@ import { revalidateSalesPaths } from '@/app/actions/revalidate';
 type CartItem = {
   product: Product;
   quantity: number;
+  price: number; // Price at the time of adding to cart
 };
 
 export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[], groups: string[] }) {
@@ -69,16 +70,30 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
     p.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  const getFEFOBatch = (product: Product): Batch | undefined => {
+    if (!product.batches || product.batches.length === 0) {
+      return undefined;
+    }
+    // Filter for batches with stock and sort by expiry date
+    return product.batches
+      .filter(b => b.quantity > 0)
+      .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime())[0];
+  };
+
   const addToCart = (productId: string) => {
     const product = productsInView.find(p => p.id === productId);
     if (!product) return;
     
+    const fefoBatch = getFEFOBatch(product);
+    if (!fefoBatch) {
+      toast({ variant: 'destructive', title: "Out of stock" });
+      return;
+    }
+
     const existingItem = cart.find(item => item.product.id === productId);
     if (!existingItem) {
       if (product.stock > 0) {
-        setCart([...cart, { product, quantity: 1 }]);
-      } else {
-        toast({ variant: 'destructive', title: "Out of stock" });
+        setCart([...cart, { product, quantity: 1, price: fefoBatch.price }]);
       }
     }
   };
@@ -104,7 +119,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
     setCart(cart.filter(item => item.product.id !== productId));
   };
   
-  const total = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
   React.useEffect(() => {
     if (paymentMethod === 'Online' && total > 0) {
@@ -162,7 +177,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                 productId: item.product.id,
                 name: item.product.name,
                 quantity: item.quantity,
-                price: item.product.price,
+                price: item.price,
             })),
             total,
             paymentMethod: method,
@@ -244,16 +259,18 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
         return;
     }
 
-    const headers = ['id', 'name', 'group', 'stock', 'price'];
+    const headers = ['id', 'name', 'group', 'stock', 'price_of_first_expiring_batch'];
     const csvRows = [
         headers.join(','),
-        ...productsInView.map(p => [
+        ...productsInView.map(p => {
+            const fefoBatch = getFEFOBatch(p);
+            return [
             escapeCsvField(p.id), 
             escapeCsvField(p.name), 
             escapeCsvField(p.group), 
             escapeCsvField(p.stock), 
-            escapeCsvField(p.price)
-        ].join(','))
+            escapeCsvField(fefoBatch ? fefoBatch.price : 'N/A')
+        ].join(',')})
     ];
     
     const csvContent = csvRows.join('\\n');
@@ -322,7 +339,9 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                ) : (
                 <ScrollArea className="h-[45vh] lg:h-[calc(100vh-26rem)]">
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4 pr-4">
-                      {searchedProducts.map(p => (
+                      {searchedProducts.map(p => {
+                          const fefoBatch = getFEFOBatch(p);
+                          return (
                           <Card key={p.id} className="flex flex-col">
                               <CardHeader className="p-3 flex-grow">
                                   <div className='min-h-[2.5rem]'>
@@ -330,7 +349,9 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                                   </div>
                                   <div className="mt-2">
                                       <CardDescription>Stock: {p.stock}</CardDescription>
-                                      <p className="font-semibold text-lg pt-1">₹{p.price.toFixed(2)}</p>
+                                      <p className="font-semibold text-lg pt-1">
+                                          {fefoBatch ? `₹${fefoBatch.price.toFixed(2)}` : 'N/A'}
+                                      </p>
                                   </div>
                               </CardHeader>
                               <CardFooter className="p-3 pt-0">
@@ -344,7 +365,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                                   </Button>
                               </CardFooter>
                           </Card>
-                      ))}
+                      )})}
                       {searchedProducts.length === 0 && (
                           <div className="text-muted-foreground col-span-full text-center py-4">
                               No products found.
@@ -372,7 +393,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                               <div key={item.product.id} className="flex items-center gap-2 p-2 rounded-lg border">
                                   <div className="flex-1">
                                       <p className="font-medium text-sm">{item.product.name}</p>
-                                      <p className="text-xs text-muted-foreground">₹{item.product.price.toFixed(2)}</p>
+                                      <p className="text-xs text-muted-foreground">₹{item.price.toFixed(2)}</p>
                                   </div>
                                   
                                   <div className="flex items-center border rounded-md">
@@ -406,7 +427,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
                                     </Button>
                                   </div>
 
-                                  <p className="w-20 font-medium text-right text-sm">₹{(item.product.price * item.quantity).toFixed(2)}</p>
+                                  <p className="w-20 font-medium text-right text-sm">₹{(item.price * item.quantity).toFixed(2)}</p>
                                   <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeFromCart(item.product.id)}>
                                       <Trash2 className="h-4 w-4 text-destructive" />
                                   </Button>

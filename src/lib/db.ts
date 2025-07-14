@@ -56,7 +56,6 @@ export const addProduct = async (productData: Omit<Product, 'stock'>): Promise<P
   const dataToAdd = {
     name: productData.name,
     group: productData.group,
-    price: productData.price,
     batches: productData.batches || [],
   };
   await setDoc(productDocRef, dataToAdd);
@@ -107,7 +106,7 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
     let updatedBatches = 0;
 
     await runTransaction(db, async (transaction) => {
-        const productsMap = new Map<string, {name: string, group: string, price: number, batches: Batch[]}>();
+        const productsMap = new Map<string, {name: string, group: string, batches: Batch[]}>();
         
         // Pre-fetch all products to check existence and current data
         const productsCol = collection(db, PRODUCTS_COLLECTION);
@@ -117,7 +116,6 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
             productsMap.set(p.id, {
                 name: data.name,
                 group: data.group,
-                price: data.price,
                 batches: data.batches || []
             });
         });
@@ -130,30 +128,30 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
                 continue;
             }
             
-            let currentProduct: {name: string, group: string, price: number, batches: Batch[]};
+            let currentProduct: {name: string, group: string, batches: Batch[]};
             let isNewProduct = false;
 
             if (productsMap.has(productId)) {
                 currentProduct = productsMap.get(productId)!;
             } else {
                  isNewProduct = true;
-                 currentProduct = { name: productName, group, price: parseFloat(price), batches: [] };
+                 currentProduct = { name: productName, group, batches: [] };
                  productsMap.set(productId, currentProduct);
             }
 
             // Update product details if provided
             currentProduct.name = productName;
             currentProduct.group = group;
-            currentProduct.price = parseFloat(price);
 
             const batchExists = currentProduct.batches.some(b => b.id === batchId);
             if (batchExists) {
                 // Update existing batch
-                currentProduct.batches = currentProduct.batches.map(b => b.id === batchId ? { ...b, quantity: parseInt(quantity), expiryDate: new Date(expiryDate).toISOString(), receivedDate: new Date(receivedDate).toISOString() } : b);
+                currentProduct.batches = currentProduct.batches.map(b => b.id === batchId ? { ...b, price: parseFloat(price), quantity: parseInt(quantity), expiryDate: new Date(expiryDate).toISOString(), receivedDate: new Date(receivedDate).toISOString() } : b);
             } else {
                 // Add new batch
                 currentProduct.batches.push({
                     id: batchId,
+                    price: parseFloat(price),
                     quantity: parseInt(quantity),
                     expiryDate: new Date(expiryDate).toISOString(),
                     receivedDate: new Date(receivedDate).toISOString()
@@ -282,7 +280,7 @@ export const deleteTransaction = async (transactionId: string): Promise<void> =>
                 if (batches.length > 0) {
                     batches[0].quantity += item.quantity;
                 } else {
-                    batches.push({ id: crypto.randomUUID(), quantity: item.quantity, expiryDate: new Date().toISOString(), receivedDate: new Date().toISOString() });
+                    batches.push({ id: crypto.randomUUID(), price: item.price, quantity: item.quantity, expiryDate: new Date().toISOString(), receivedDate: new Date().toISOString() });
                 }
                 firestoreTransaction.update(productRef, { batches: batches });
             }
@@ -296,7 +294,7 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
     if (transactionIds.length === 0) return;
 
     await runTransaction(db, async (firestoreTransaction) => {
-        const productStockRestores = new Map<string, number>();
+        const productStockRestores = new Map<string, { quantity: number, price: number }>();
         const transactionDocRefs = transactionIds.map(id => doc(db, TRANSACTIONS_COLLECTION, id));
         
         const transactionDocs: any[] = [];
@@ -310,14 +308,14 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
         for (const transactionDoc of validTransactionDocs) {
             const transactionData = transactionDoc.data() as Omit<Transaction, 'id' | 'date'> & { date: Timestamp };
             for (const item of transactionData.items) {
-                const currentRestore = productStockRestores.get(item.productId) || 0;
-                productStockRestores.set(item.productId, currentRestore + item.quantity);
+                const currentRestore = productStockRestores.get(item.productId) || { quantity: 0, price: item.price };
+                productStockRestores.set(item.productId, { quantity: currentRestore.quantity + item.quantity, price: item.price });
             }
         }
 
         const productIds = Array.from(productStockRestores.keys());
         if (productIds.length > 0) {
-            for (const [productId, quantityToRestore] of productStockRestores.entries()) {
+            for (const [productId, { quantity: quantityToRestore, price }] of productStockRestores.entries()) {
                 const productRef = doc(db, PRODUCTS_COLLECTION, productId);
                 const productDoc = await firestoreTransaction.get(productRef);
                 if (productDoc.exists()) {
@@ -326,7 +324,7 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
                     if (batches.length > 0) {
                         batches[0].quantity += quantityToRestore;
                     } else {
-                         batches.push({ id: crypto.randomUUID(), quantity: quantityToRestore, expiryDate: new Date().toISOString(), receivedDate: new Date().toISOString() });
+                         batches.push({ id: crypto.randomUUID(), price, quantity: quantityToRestore, expiryDate: new Date().toISOString(), receivedDate: new Date().toISOString() });
                     }
                     firestoreTransaction.update(productRef, { batches: batches });
                 }
@@ -443,5 +441,3 @@ export const listenToTransactions = (callback: (transactions: Transaction[]) => 
   });
   return unsubscribe;
 };
-
-    
