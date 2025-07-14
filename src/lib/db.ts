@@ -85,6 +85,97 @@ export const deleteMultipleProducts = async (productIds: string[]): Promise<void
     }
 };
 
+export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedProducts: number, updatedBatches: number}> => {
+    const lines = csvContent.split('\n').filter(line => line.trim() !== '');
+    const headers = lines[0].split(',').map(h => h.trim());
+    const data = lines.slice(1).map(line => {
+        const values = line.split(',');
+        const rowData: {[key: string]: any} = {};
+        headers.forEach((header, index) => {
+            rowData[header] = values[index]?.trim();
+        });
+        return rowData;
+    });
+
+    let updatedProducts = 0;
+    let updatedBatches = 0;
+
+    await runTransaction(db, async (transaction) => {
+        const productsMap = new Map<string, {name: string, group: string, price: number, batches: Batch[]}>();
+        const existingProductIds = new Set<string>();
+
+        // Pre-fetch all products to check existence and current data
+        const allProducts = await getProducts();
+        allProducts.forEach(p => {
+            existingProductIds.add(p.id);
+            productsMap.set(p.id, {
+                name: p.name,
+                group: p.group,
+                price: p.price,
+                batches: p.batches || []
+            });
+        });
+
+        for (const row of data) {
+            const { productId, productName, group, price, batchId, quantity, expiryDate } = row;
+
+            if (!productName || !group || !price || !quantity || !expiryDate) {
+                console.warn("Skipping row with missing data:", row);
+                continue;
+            }
+            
+            let currentProduct: {name: string, group: string, price: number, batches: Batch[]};
+            let isNewProduct = false;
+
+            if (productId && existingProductIds.has(productId)) {
+                currentProduct = productsMap.get(productId)!;
+            } else {
+                 const newProductId = productId || doc(collection(db, PRODUCTS_COLLECTION)).id;
+                 if (!productsMap.has(newProductId)) {
+                    isNewProduct = true;
+                    currentProduct = { name: productName, group, price: parseFloat(price), batches: [] };
+                    productsMap.set(newProductId, currentProduct);
+                 } else {
+                    currentProduct = productsMap.get(newProductId)!;
+                 }
+            }
+
+            // Update product details if provided
+            currentProduct.name = productName;
+            currentProduct.group = group;
+            currentProduct.price = parseFloat(price);
+
+            const batchExists = currentProduct.batches.some(b => b.id === batchId);
+            if (batchExists) {
+                // Update existing batch
+                currentProduct.batches = currentProduct.batches.map(b => b.id === batchId ? { ...b, quantity: parseInt(quantity), expiryDate: new Date(expiryDate).toISOString() } : b);
+            } else {
+                // Add new batch
+                currentProduct.batches.push({
+                    id: batchId || crypto.randomUUID(),
+                    quantity: parseInt(quantity),
+                    expiryDate: new Date(expiryDate).toISOString()
+                });
+            }
+
+            if (isNewProduct) updatedProducts++;
+            updatedBatches++;
+        }
+        
+        // Commit all changes to Firestore
+        for (const [id, productData] of productsMap.entries()) {
+             const productRef = doc(db, PRODUCTS_COLLECTION, id);
+             if (existingProductIds.has(id)) {
+                transaction.update(productRef, productData);
+             } else {
+                transaction.set(productRef, productData);
+             }
+        }
+    });
+    
+    return { updatedProducts, updatedBatches };
+};
+
 // Transaction functions
 export const getTransactions = async (): Promise<Transaction[]> => {
   const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
@@ -354,3 +445,5 @@ export const listenToTransactions = (callback: (transactions: Transaction[]) => 
   });
   return unsubscribe;
 };
+
+    

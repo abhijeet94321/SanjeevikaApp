@@ -43,13 +43,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addProduct, deleteProduct, updateProduct, deleteMultipleProducts } from "@/lib/db";
+import { addProduct, deleteProduct, updateProduct, deleteMultipleProducts, bulkUpdateInventory } from "@/lib/db";
 import { ScrollArea } from "./ui/scroll-area";
 import { Checkbox } from "./ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Calendar } from "./ui/calendar";
-import { format, addDays } from "date-fns";
+import { format, addDays, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Badge } from "./ui/badge";
 
@@ -191,8 +191,66 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
   
   const isAllSelected = selectedRows.length > 0 && selectedRows.length === sortedAndFilteredProducts.length;
 
+  const handleExport = () => {
+    const allBatches = products.flatMap(p => p.batches.map(b => ({
+      ...b,
+      productId: p.id,
+      productName: p.name,
+      group: p.group,
+      price: p.price
+    })));
+
+    if (allBatches.length === 0) {
+      toast({ title: "No Data", description: "There is no inventory to export.", variant: "destructive" });
+      return;
+    }
+
+    const headers = ['productId', 'productName', 'group', 'price', 'batchId', 'quantity', 'expiryDate'];
+    const csvContent = [
+      headers.join(','),
+      ...allBatches.map(row => 
+        [row.productId, row.productName, row.group, row.price, row.id, row.quantity, format(parseISO(row.expiryDate), 'yyyy-MM-dd')].join(',')
+      )
+    ].join('\n');
+    
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.setAttribute('download', `sanjeevika-inventory-${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast({ title: "Export Successful", description: "The inventory has been exported." });
+  };
+
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const content = e.target?.result as string;
+      setIsSubmitting(true);
+      try {
+        const inventoryUpdates = await bulkUpdateInventory(content);
+        toast({ title: "Import Successful", description: `Processed ${inventoryUpdates.updatedProducts} products and ${inventoryUpdates.updatedBatches} batches.` });
+        await onDataChange();
+      } catch (error: any) {
+        toast({ title: "Import Failed", description: error.message || "An error occurred during import.", variant: "destructive" });
+      } finally {
+        setIsSubmitting(false);
+        // Reset file input
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
+      }
+    };
+    reader.readAsText(file);
+  };
+
   return (
     <div>
+      <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".csv" style={{ display: 'none' }} />
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-4">
             <div className="flex flex-col sm:flex-row gap-4">
                 <div className="relative">
@@ -221,6 +279,12 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
                         Delete ({selectedRows.length})
                     </Button>
                 )}
+                 <Button size="sm" variant="outline" onClick={handleExport} disabled={isSubmitting}>
+                    <Download className="h-4 w-4 mr-2" /> Export
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={isSubmitting}>
+                    <Upload className="h-4 w-4 mr-2" /> Import
+                </Button>
                 <Dialog open={isFormOpen} onOpenChange={setFormOpen}>
                     <DialogTrigger asChild>
                         <Button size="sm" onClick={() => setEditingProduct(null)} disabled={isSubmitting}>
@@ -478,3 +542,5 @@ function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: Prod
         </DialogContent>
     )
 }
+
+    
