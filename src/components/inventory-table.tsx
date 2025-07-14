@@ -383,17 +383,17 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
                   </div>
                 </TableCell>
                 <TableCell>
-                    <div className="flex flex-col gap-1 text-xs">
+                    <div className="flex flex-col gap-2">
                         {product.batches?.sort((a,b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime()).map(batch => (
-                           <Badge key={batch.id} variant="secondary" className="grid grid-cols-2 h-auto whitespace-nowrap gap-x-2 py-1 px-2">
-                                <span className="font-semibold text-left col-span-2">Batch: {batch.id}</span>
-                                <div className="text-left font-medium">₹{batch.price.toFixed(2)}</div>
-                                <div className="text-right">{batch.quantity} units</div>
-                                <div className="text-left col-span-2 flex justify-between text-muted-foreground">
-                                    {batch.receivedDate && <span>Rec: {format(parseISO(batch.receivedDate), "dd/MM/yy")}</span>}
-                                    {batch.expiryDate && <span>Exp: {format(parseISO(batch.expiryDate), "dd/MM/yy")}</span>}
+                           <div key={batch.id} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-xs p-2 rounded-md border bg-muted/50">
+                                <div className="font-semibold col-span-2">Batch: {batch.id}</div>
+                                <div>Price: <span className="font-medium">₹{batch.price.toFixed(2)}</span></div>
+                                <div className="text-right">Stock: <span className="font-medium">{batch.quantity} units</span></div>
+                                <div className="col-span-2 text-muted-foreground flex justify-between">
+                                    <span>Rec: {batch.receivedDate ? format(parseISO(batch.receivedDate), "dd/MM/yy") : 'N/A'}</span>
+                                    <span>Exp: {batch.expiryDate ? format(parseISO(batch.expiryDate), "dd/MM/yy") : 'N/A'}</span>
                                 </div>
-                            </Badge>
+                            </div>
                         ))}
                     </div>
                 </TableCell>
