@@ -110,7 +110,7 @@ function StatCardsSkeleton() {
 }
 
 async function RecentTransactionsTable() {
-    const transactions = await getTransactions();
+    const transactions = await getTransactions({ limit: 5 });
     return (
         <Card>
             <CardHeader>
@@ -128,7 +128,7 @@ async function RecentTransactionsTable() {
                 </TableRow>
                 </TableHeader>
                 <TableBody>
-                {transactions.slice(0, 5).map(t => (
+                {transactions.map(t => (
                     <TableRow key={t.id}>
                     <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
                     <TableCell>

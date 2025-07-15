@@ -15,9 +15,10 @@ import {
   writeBatch,
   onSnapshot,
   where,
-  limit,
+  limit as firestoreLimit,
   getDoc,
-  setDoc
+  setDoc,
+  QueryConstraint
 } from 'firebase/firestore';
 
 const PRODUCTS_COLLECTION = 'products';
@@ -44,6 +45,23 @@ export const getProducts = async (): Promise<Product[]> => {
   });
   return productList;
 };
+
+export const getProductsByGroup = async (group: string): Promise<Product[]> => {
+  const productsCol = collection(db, PRODUCTS_COLLECTION);
+  const q = query(productsCol, where('group', '==', group), orderBy('name', 'asc'));
+  const productSnapshot = await getDocs(q);
+  const productList = productSnapshot.docs.map(doc => {
+      const data = doc.data();
+      const batches = data.batches || [];
+      return { 
+          id: doc.id, 
+          ...data,
+          batches,
+          stock: calculateStockFromBatches(batches)
+      } as Product
+  });
+  return productList;
+}
 
 export const addProduct = async (productData: Omit<Product, 'stock'>): Promise<Product> => {
   const productDocRef = doc(db, PRODUCTS_COLLECTION, productData.id);
@@ -173,9 +191,16 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
 };
 
 // Transaction functions
-export const getTransactions = async (): Promise<Transaction[]> => {
+export const getTransactions = async (options: { limit?: number } = {}): Promise<Transaction[]> => {
   const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
-  const transactionSnapshot = await getDocs(query(transactionsCol, orderBy('date', 'desc')));
+  
+  const queryConstraints: QueryConstraint[] = [orderBy('date', 'desc')];
+  if (options.limit) {
+      queryConstraints.push(firestoreLimit(options.limit));
+  }
+  
+  const transactionSnapshot = await getDocs(query(transactionsCol, ...queryConstraints));
+  
   const transactionList = transactionSnapshot.docs.map(doc => {
       const data = doc.data();
       return { 
@@ -185,6 +210,31 @@ export const getTransactions = async (): Promise<Transaction[]> => {
       } as Transaction
   });
   return transactionList;
+};
+
+export const getTransactionsByGroup = async (group: string, queryLimit?: number): Promise<Transaction[]> => {
+    const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
+    const queryConstraints: QueryConstraint[] = [
+        where('group', '==', group),
+        orderBy('date', 'desc')
+    ];
+
+    if (queryLimit) {
+        queryConstraints.push(firestoreLimit(queryLimit));
+    }
+
+    const q = query(transactionsCol, ...queryConstraints);
+    const transactionSnapshot = await getDocs(q);
+
+    const transactionList = transactionSnapshot.docs.map(doc => {
+        const data = doc.data();
+        return { 
+            id: doc.id, 
+            ...data,
+            date: (data.date as Timestamp).toDate().toISOString()
+        } as Transaction
+    });
+    return transactionList;
 };
 
 export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): Promise<Transaction> => {
@@ -355,7 +405,7 @@ export const getUsers = async (): Promise<User[]> => {
 
 export const getUserByEmail = async (email: string): Promise<User | null> => {
     const usersCol = collection(db, USERS_COLLECTION);
-    const q = query(usersCol, where("email", "==", email), limit(1));
+    const q = query(usersCol, where("email", "==", email), firestoreLimit(1));
     const userSnapshot = await getDocs(q);
 
     if (userSnapshot.empty) {
