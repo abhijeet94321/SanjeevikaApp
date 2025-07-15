@@ -1,5 +1,6 @@
 
 'use server';
+import { Suspense } from 'react';
 import { DashboardCard } from "@/components/dashboard-card";
 import { getProducts, getTransactions } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,8 +10,9 @@ import { DollarSign, Wallet, QrCode, TrendingUp, Turtle } from "lucide-react";
 import type { Product, Transaction } from "@/lib/data";
 import { ExpiryAlert } from "@/components/expiry-alert";
 import { formatDistanceToNow } from 'date-fns';
+import { Skeleton } from '@/components/ui/skeleton';
 
-export default async function AdminDashboard() {
+async function StatCards() {
   const [products, transactions] = await Promise.all([
       getProducts(),
       getTransactions()
@@ -30,81 +32,86 @@ export default async function AdminDashboard() {
     : '';
   const topSellingProduct = products.find(p => p.id === topSellingProductId);
 
-  const now = new Date();
-  const thirtyDaysFromNow = new Date();
-  thirtyDaysFromNow.setDate(now.getDate() + 30);
-
-  const expiringProducts = products.flatMap(p => 
-      p.batches
-          .filter(b => {
-              const expiryDate = new Date(b.expiryDate);
-              return expiryDate > now && expiryDate <= thirtyDaysFromNow;
-          })
-          .map(b => ({
-              productName: p.name,
-              quantity: b.quantity,
-              expiryDate: b.expiryDate
-          }))
-  );
-
-  // Logic for Slow-Moving Products
-  const lastSaleDateMap = new Map<string, string>();
-  transactions.forEach(t => {
-      t.items.forEach(item => {
-          if (!lastSaleDateMap.has(item.productId) || new Date(t.date) > new Date(lastSaleDateMap.get(item.productId)!)) {
-              lastSaleDateMap.set(item.productId, t.date);
-          }
-      });
-  });
-
-  const ninetyDaysAgo = new Date();
-  ninetyDaysAgo.setDate(now.getDate() - 90);
-
-  const slowMovingProducts = products
-      .map(p => ({
-          ...p,
-          lastSold: lastSaleDateMap.get(p.id)
-      }))
-      .filter(p => !p.lastSold || new Date(p.lastSold) < ninetyDaysAgo)
-      .sort((a, b) => {
-          if (!a.lastSold) return -1; // Never sold products first
-          if (!b.lastSold) return 1;
-          return new Date(a.lastSold).getTime() - new Date(b.lastSold).getTime();
-      })
-      .slice(0, 5); // Limit to top 5
-
-
   return (
-    <div className="space-y-6 py-4">
-      <ExpiryAlert expiringProducts={expiringProducts} />
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <DashboardCard 
-          title="Total Sales" 
-          value={`₹${totalSales.toFixed(2)}`} 
-          description="Lifetime sales across all groups"
-          Icon={DollarSign} 
-        />
-        <DashboardCard 
-          title="Cash Sales" 
-          value={`₹${cashSales.toFixed(2)}`} 
-          description="Total sales made via cash"
-          Icon={Wallet} 
-        />
-        <DashboardCard 
-          title="Online Sales" 
-          value={`₹${onlineSales.toFixed(2)}`}
-          description="Total sales made online" 
-          Icon={QrCode} 
-        />
-        <DashboardCard 
-          title="Top Selling Product" 
-          value={topSellingProduct?.name || 'N/A'}
-          description={topSellingProduct ? `Sold ${productSales[topSellingProductId] || 0} units` : 'No sales yet'} 
-          Icon={TrendingUp} 
-        />
-      </div>
+    <>
+      <DashboardCard 
+        title="Total Sales" 
+        value={`₹${totalSales.toFixed(2)}`} 
+        description="Lifetime sales across all groups"
+        Icon={DollarSign} 
+      />
+      <DashboardCard 
+        title="Cash Sales" 
+        value={`₹${cashSales.toFixed(2)}`} 
+        description="Total sales made via cash"
+        Icon={Wallet} 
+      />
+      <DashboardCard 
+        title="Online Sales" 
+        value={`₹${onlineSales.toFixed(2)}`}
+        description="Total sales made online" 
+        Icon={QrCode} 
+      />
+      <DashboardCard 
+        title="Top Selling Product" 
+        value={topSellingProduct?.name || 'N/A'}
+        description={topSellingProduct ? `Sold ${productSales[topSellingProductId] || 0} units` : 'No sales yet'} 
+        Icon={TrendingUp} 
+      />
+    </>
+  );
+}
 
-      <div className="grid gap-6 md:grid-cols-2">
+function StatCardsSkeleton() {
+  return (
+    <>
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium"><Skeleton className="h-4 w-24" /></CardTitle>
+          <Skeleton className="h-4 w-4" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="h-8 w-32 mb-1" />
+          <Skeleton className="h-3 w-40" />
+        </CardContent>
+      </Card>
+       <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium"><Skeleton className="h-4 w-24" /></CardTitle>
+          <Skeleton className="h-4 w-4" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="h-8 w-32 mb-1" />
+          <Skeleton className="h-3 w-40" />
+        </CardContent>
+      </Card>
+       <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium"><Skeleton className="h-4 w-24" /></CardTitle>
+          <Skeleton className="h-4 w-4" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="h-8 w-32 mb-1" />
+          <Skeleton className="h-3 w-40" />
+        </CardContent>
+      </Card>
+       <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium"><Skeleton className="h-4 w-24" /></CardTitle>
+          <Skeleton className="h-4 w-4" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="h-8 w-32 mb-1" />
+          <Skeleton className="h-3 w-40" />
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
+async function RecentTransactionsTable() {
+    const transactions = await getTransactions();
+    return (
         <Card>
             <CardHeader>
             <CardTitle>Recent Transactions</CardTitle>
@@ -135,7 +142,64 @@ export default async function AdminDashboard() {
             </Table>
             </CardContent>
         </Card>
+    );
+}
 
+function TableSkeleton() {
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle><Skeleton className="h-7 w-48" /></CardTitle>
+                <CardDescription><Skeleton className="h-4 w-64" /></CardDescription>
+            </CardHeader>
+            <CardContent>
+                <div className="space-y-4">
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
+
+async function SlowMovingProducts() {
+    const [products, transactions] = await Promise.all([
+      getProducts(),
+      getTransactions()
+    ]);
+
+    const now = new Date();
+    
+    // Logic for Slow-Moving Products
+    const lastSaleDateMap = new Map<string, string>();
+    transactions.forEach(t => {
+        t.items.forEach(item => {
+            if (!lastSaleDateMap.has(item.productId) || new Date(t.date) > new Date(lastSaleDateMap.get(item.productId)!)) {
+                lastSaleDateMap.set(item.productId, t.date);
+            }
+        });
+    });
+
+    const ninetyDaysAgo = new Date();
+    ninetyDaysAgo.setDate(now.getDate() - 90);
+
+    const slowMovingProducts = products
+        .map(p => ({
+            ...p,
+            lastSold: lastSaleDateMap.get(p.id)
+        }))
+        .filter(p => !p.lastSold || new Date(p.lastSold) < ninetyDaysAgo)
+        .sort((a, b) => {
+            if (!a.lastSold) return -1; // Never sold products first
+            if (!b.lastSold) return 1;
+            return new Date(a.lastSold).getTime() - new Date(b.lastSold).getTime();
+        })
+        .slice(0, 5); // Limit to top 5
+
+    return (
         <Card>
             <CardHeader>
                 <div className="flex items-center gap-2">
@@ -169,8 +233,54 @@ export default async function AdminDashboard() {
                 )}
             </CardContent>
         </Card>
+    );
+}
+
+async function ExpiryAlertLoader() {
+  const products = await getProducts();
+  const now = new Date();
+  const thirtyDaysFromNow = new Date();
+  thirtyDaysFromNow.setDate(now.getDate() + 30);
+
+  const expiringProducts = products.flatMap(p => 
+      p.batches
+          .filter(b => {
+              if (!b.expiryDate) return false;
+              const expiryDate = new Date(b.expiryDate);
+              return expiryDate > now && expiryDate <= thirtyDaysFromNow;
+          })
+          .map(b => ({
+              productName: p.name,
+              quantity: b.quantity,
+              expiryDate: b.expiryDate
+          }))
+  );
+  return <ExpiryAlert expiringProducts={expiringProducts} />;
+}
+
+
+export default async function AdminDashboard() {
+  return (
+    <div className="space-y-6 py-4">
+      <Suspense fallback={null}>
+        <ExpiryAlertLoader />
+      </Suspense>
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <Suspense fallback={<StatCardsSkeleton />}>
+          <StatCards />
+        </Suspense>
       </div>
 
+      <div className="grid gap-6 md:grid-cols-2">
+        <Suspense fallback={<TableSkeleton />}>
+          <RecentTransactionsTable />
+        </Suspense>
+        
+        <Suspense fallback={<TableSkeleton />}>
+          <SlowMovingProducts />
+        </Suspense>
+      </div>
     </div>
   );
 }
