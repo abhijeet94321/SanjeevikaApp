@@ -110,12 +110,20 @@ export const deleteMultipleProducts = async (productIds: string[]): Promise<void
 
 export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedProducts: number, updatedBatches: number}> => {
     const lines = csvContent.split('\n').filter(line => line.trim() !== '');
+    if (lines.length <= 1) {
+        throw new Error("CSV file is empty or contains only headers.");
+    }
     const headers = lines[0].split(',').map(h => h.trim());
     const data = lines.slice(1).map(line => {
-        const values = line.split(',');
+        // Handle potential commas within quoted fields
+        const values = line.match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || [];
         const rowData: {[key: string]: any} = {};
         headers.forEach((header, index) => {
-            rowData[header] = values[index]?.trim();
+            let value = values[index]?.trim() || '';
+            if (value.startsWith('"') && value.endsWith('"')) {
+                value = value.slice(1, -1).replace(/""/g, '"');
+            }
+            rowData[header] = value;
         });
         return rowData;
     });
@@ -124,20 +132,34 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
     let updatedBatches = 0;
 
     await runTransaction(db, async (transaction) => {
-        const productsMap = new Map<string, {name: string, group: string, batches: Batch[]}>();
-        
-        // Pre-fetch all products to check existence and current data
-        const productsCol = collection(db, PRODUCTS_COLLECTION);
-        const productSnapshot = await getDocs(productsCol);
-        productSnapshot.forEach(p => {
-            const data = p.data();
-            productsMap.set(p.id, {
-                name: data.name,
-                group: data.group,
-                batches: data.batches || []
-            });
-        });
+        const productsMap = new Map<string, { doc: any, isNew: boolean, data: { name: string, group: string, batches: Batch[] } }>();
 
+        const productIdsFromCsv = [...new Set(data.map(row => row.productId).filter(id => id))];
+        if (productIdsFromCsv.length === 0) {
+            throw new Error("No valid product IDs found in the CSV data.");
+        }
+
+        // Phase 1: Read all necessary documents within the transaction
+        const productRefs = productIdsFromCsv.map(id => doc(db, PRODUCTS_COLLECTION, id));
+        const productDocs = await Promise.all(productRefs.map(ref => transaction.get(ref)));
+
+        productDocs.forEach((docSnap, index) => {
+            const id = productIdsFromCsv[index];
+            if (docSnap.exists()) {
+                const docData = docSnap.data();
+                productsMap.set(id, {
+                    doc: docSnap,
+                    isNew: false,
+                    data: {
+                        name: docData.name,
+                        group: docData.group,
+                        batches: docData.batches || []
+                    }
+                });
+            }
+        });
+        
+        // Phase 2: Process data in memory
         for (const row of data) {
             const { productId, productName, group, price, batchId, quantity, expiryDate, receivedDate } = row;
 
@@ -146,44 +168,45 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
                 continue;
             }
             
-            let currentProduct: {name: string, group: string, batches: Batch[]};
-            let isNewProduct = false;
-
+            let currentProductEntry;
             if (productsMap.has(productId)) {
-                currentProduct = productsMap.get(productId)!;
+                currentProductEntry = productsMap.get(productId)!;
             } else {
-                 isNewProduct = true;
-                 currentProduct = { name: productName, group, batches: [] };
-                 productsMap.set(productId, currentProduct);
+                 currentProductEntry = { 
+                     doc: null, 
+                     isNew: true, 
+                     data: { name: productName, group, batches: [] } 
+                 };
+                 productsMap.set(productId, currentProductEntry);
+                 updatedProducts++;
             }
 
-            // Update product details if provided
-            currentProduct.name = productName;
-            currentProduct.group = group;
+            currentProductEntry.data.name = productName;
+            currentProductEntry.data.group = group;
 
-            const batchExists = currentProduct.batches.some(b => b.id === batchId);
-            if (batchExists) {
+            const existingBatchIndex = currentProductEntry.data.batches.findIndex(b => b.id === batchId);
+            const newBatchData = {
+                id: batchId,
+                price: parseFloat(price),
+                quantity: parseInt(quantity, 10),
+                expiryDate: new Date(expiryDate).toISOString(),
+                receivedDate: new Date(receivedDate).toISOString()
+            };
+
+            if (existingBatchIndex !== -1) {
                 // Update existing batch
-                currentProduct.batches = currentProduct.batches.map(b => b.id === batchId ? { ...b, price: parseFloat(price), quantity: parseInt(quantity), expiryDate: new Date(expiryDate).toISOString(), receivedDate: new Date(receivedDate).toISOString() } : b);
+                currentProductEntry.data.batches[existingBatchIndex] = newBatchData;
             } else {
                 // Add new batch
-                currentProduct.batches.push({
-                    id: batchId,
-                    price: parseFloat(price),
-                    quantity: parseInt(quantity),
-                    expiryDate: new Date(expiryDate).toISOString(),
-                    receivedDate: new Date(receivedDate).toISOString()
-                });
+                currentProductEntry.data.batches.push(newBatchData);
+                updatedBatches++;
             }
-
-            if (isNewProduct) updatedProducts++;
-            updatedBatches++;
         }
         
-        // Commit all changes to Firestore
-        for (const [id, productData] of productsMap.entries()) {
+        // Phase 3: Commit all write operations
+        for (const [id, { data }] of productsMap.entries()) {
              const productRef = doc(db, PRODUCTS_COLLECTION, id);
-             transaction.set(productRef, productData, { merge: true });
+             transaction.set(productRef, data); // set will create or overwrite
         }
     });
     
