@@ -100,7 +100,7 @@ export function RepTransactionList({
                     escapeCsvField(dateString),
                     escapeCsvField(t.group),
                     escapeCsvField(t.rep),
-                    escapeCsvField(t.buyerName || 'N/A'),
+                    escapeCsvField(t.buyerName),
                     escapeCsvField(itemsString),
                     escapeCsvField(t.paymentMethod),
                     escapeCsvField(t.total.toFixed(2))
@@ -125,6 +125,15 @@ export function RepTransactionList({
             description: `${filteredTransactions.length} transactions have been exported.`,
         });
     };
+    
+    const getPaymentBadge = (paymentMethod: 'Cash' | 'Online' | 'Pending') => {
+        switch (paymentMethod) {
+            case 'Online': return <Badge variant="default">Online</Badge>;
+            case 'Cash': return <Badge variant="secondary">Cash</Badge>;
+            case 'Pending': return <Badge variant="destructive">Pending</Badge>;
+            default: return <Badge variant="outline">{paymentMethod}</Badge>;
+        }
+    }
 
     return (
         <>
@@ -160,6 +169,7 @@ export function RepTransactionList({
                             <SelectItem value="all">All Payment Types</SelectItem>
                             <SelectItem value="Cash">Cash</SelectItem>
                             <SelectItem value="Online">Online</SelectItem>
+                            <SelectItem value="Pending">Pending</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
@@ -182,9 +192,9 @@ export function RepTransactionList({
                                 <p>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</p>
                             </div>
                             <div className="flex justify-between items-center text-sm mt-2">
-                                <span className="text-muted-foreground truncate">{t.buyerName || 'N/A'}</span>
+                                <span className="text-muted-foreground truncate">{t.buyerName}</span>
                                 <div className="flex items-center gap-2">
-                                    <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
+                                    {getPaymentBadge(t.paymentMethod)}
                                     {user && t.rep === user.name && (
                                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setTransactionToDelete(t)}>
                                             <Trash2 className="h-4 w-4 text-destructive" />
@@ -222,9 +232,9 @@ export function RepTransactionList({
                                         <TableCell className="max-w-xs whitespace-normal">
                                             {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
                                         </TableCell>
-                                        <TableCell className="whitespace-nowrap">{t.buyerName || 'N/A'}</TableCell>
+                                        <TableCell className="whitespace-nowrap">{t.buyerName}</TableCell>
                                         <TableCell>
-                                            <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
+                                            {getPaymentBadge(t.paymentMethod)}
                                         </TableCell>
                                         <TableCell className="text-right font-medium whitespace-nowrap">₹{t.total.toFixed(2)}</TableCell>
                                         <TableCell>

@@ -16,7 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Trash2, Calendar as CalendarIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Checkbox } from './ui/checkbox';
-import { deleteMultipleTransactions } from '@/lib/db';
+import { deleteMultipleTransactions, updateTransaction } from '@/lib/db';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,12 +32,14 @@ import { Calendar } from './ui/calendar';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Label } from './ui/label';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu';
 
 
 export function AdminTransactionList({ initialTransactions, onDataChange }: { initialTransactions: Transaction[], onDataChange: () => Promise<void> }) {
     const [transactions, setTransactions] = React.useState<Transaction[]>(initialTransactions);
     const [loading, setLoading] = React.useState(false);
     const [filterGroup, setFilterGroup] = React.useState('all');
+    const [filterPayment, setFilterPayment] = React.useState('all');
     const [filterDate, setFilterDate] = React.useState<Date | undefined>(undefined);
     const [selectedRows, setSelectedRows] = React.useState<string[]>([]);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
@@ -52,8 +54,9 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
 
     const filteredTransactions = transactions.filter(t => {
         const groupMatch = filterGroup === 'all' || t.group === filterGroup;
+        const paymentMatch = filterPayment === 'all' || t.paymentMethod === filterPayment;
         const dateMatch = !filterDate || new Date(t.date).toISOString().startsWith(format(filterDate, 'yyyy-MM-dd'));
-        return groupMatch && dateMatch;
+        return groupMatch && dateMatch && paymentMatch;
     });
 
     const handleSelectAll = (checked: boolean) => {
@@ -79,8 +82,31 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
             setDeleteConfirmOpen(false);
         }
     };
+
+    const handleUpdatePaymentStatus = async (transactionId: string, newStatus: 'Cash' | 'Online') => {
+        setLoading(true);
+        try {
+            await updateTransaction(transactionId, { paymentMethod: newStatus });
+            toast({ title: "Payment Status Updated", description: `Transaction has been updated to ${newStatus}.` });
+            await onDataChange();
+        } catch (error) {
+            console.error("Failed to update status:", error);
+            toast({ title: "Error", description: "Could not update the payment status.", variant: "destructive" });
+        } finally {
+            setLoading(false);
+        }
+    }
   
     const isAllSelected = selectedRows.length > 0 && selectedRows.length === filteredTransactions.length;
+
+    const getPaymentBadge = (paymentMethod: 'Cash' | 'Online' | 'Pending') => {
+        switch (paymentMethod) {
+            case 'Online': return <Badge variant="default">Online</Badge>;
+            case 'Cash': return <Badge variant="secondary">Cash</Badge>;
+            case 'Pending': return <Badge variant="destructive">Pending</Badge>;
+            default: return <Badge variant="outline">{paymentMethod}</Badge>;
+        }
+    }
 
     return (
         <div className="h-full flex flex-col">
@@ -115,6 +141,17 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                         <SelectContent>
                             <SelectItem value="all">All Groups</SelectItem>
                             {uniqueGroups.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                    <Select value={filterPayment} onValueChange={setFilterPayment}>
+                        <SelectTrigger className="w-full sm:w-[180px]">
+                            <SelectValue placeholder="Filter by payment..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Payment Types</SelectItem>
+                            <SelectItem value="Cash">Cash</SelectItem>
+                            <SelectItem value="Online">Online</SelectItem>
+                            <SelectItem value="Pending">Pending</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
@@ -166,9 +203,20 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                             {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
                         </p>
                         <div className="flex justify-between items-center text-sm">
-                            <span className="text-muted-foreground truncate">{t.rep} / {t.buyerName || 'N/A'}</span>
-                            <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
+                            <span className="text-muted-foreground truncate">{t.rep} / {t.buyerName}</span>
+                            {getPaymentBadge(t.paymentMethod)}
                         </div>
+                        {t.paymentMethod === 'Pending' && (
+                             <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="outline" size="sm" className="mt-2 w-full">Update Status</Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent>
+                                    <DropdownMenuItem onClick={() => handleUpdatePaymentStatus(t.id, 'Cash')}>Paid with Cash</DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => handleUpdatePaymentStatus(t.id, 'Online')}>Paid Online</DropdownMenuItem>
+                                </DropdownMenuContent>
+                             </DropdownMenu>
+                        )}
                     </div>
                 ))}
                 {filteredTransactions.length === 0 && (
@@ -197,6 +245,7 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                             <TableHead>Buyer</TableHead>
                             <TableHead>Payment</TableHead>
                             <TableHead className="text-right">Total</TableHead>
+                            <TableHead>Actions</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -215,11 +264,24 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
                                 <TableCell className="max-w-md whitespace-normal">
                                     {t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}
                                 </TableCell>
-                                <TableCell className="whitespace-nowrap">{t.buyerName || 'N/A'}</TableCell>
+                                <TableCell className="whitespace-nowrap">{t.buyerName}</TableCell>
                                 <TableCell>
-                                    <Badge variant={t.paymentMethod === 'Online' ? 'default' : 'secondary'}>{t.paymentMethod}</Badge>
+                                    {getPaymentBadge(t.paymentMethod)}
                                 </TableCell>
                                 <TableCell className="text-right font-medium whitespace-nowrap">₹{t.total.toFixed(2)}</TableCell>
+                                <TableCell className="text-center">
+                                     {t.paymentMethod === 'Pending' ? (
+                                         <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button variant="ghost" size="sm">Update</Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent>
+                                                <DropdownMenuItem onClick={() => handleUpdatePaymentStatus(t.id, 'Cash')}>Paid with Cash</DropdownMenuItem>
+                                                <DropdownMenuItem onClick={() => handleUpdatePaymentStatus(t.id, 'Online')}>Paid Online</DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                         </DropdownMenu>
+                                     ) : '-'}
+                                </TableCell>
                             </TableRow>
                         ))}
                     </TableBody>

@@ -244,47 +244,44 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
     ...transactionData,
     date: transactionData.date ? Timestamp.fromDate(new Date(transactionData.date)) : Timestamp.now(),
   };
-
-  if (transactionData.buyerName) {
-    transactionPayload.buyerName = transactionData.buyerName;
-  } else {
-    delete (transactionPayload as Partial<Transaction>).buyerName;
-  }
   
   await runTransaction(db, async (transaction) => {
-    for (const item of transactionData.items) {
-      if (!item.batchId) {
-        throw new Error(`Transaction item ${item.name} is missing a batch ID.`);
-      }
-
-      const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
-      const productDoc = await transaction.get(productRef);
-      
-      if (!productDoc.exists()) {
-        throw new Error(`Product with ID ${item.productId} does not exist!`);
-      }
-      
-      const productData = productDoc.data();
-      const currentBatches: Batch[] = productData.batches || [];
-      
-      const batchIndex = currentBatches.findIndex(b => b.id === item.batchId);
-
-      if (batchIndex === -1) {
-          throw new Error(`Batch with ID ${item.batchId} not found for product ${item.name}.`);
-      }
-
-      const batchToUpdate = currentBatches[batchIndex];
-
-      if (batchToUpdate.quantity < item.quantity) {
-          throw new Error(`Not enough stock for ${item.name} in batch ${item.batchId}. Available: ${batchToUpdate.quantity}, Requested: ${item.quantity}`);
-      }
-      
-      batchToUpdate.quantity -= item.quantity;
-      
-      // Filter out empty batches
-      const newBatches = currentBatches.filter(b => b.quantity > 0);
-      
-      transaction.update(productRef, { batches: newBatches });
+    // Only reduce stock if payment is not pending
+    if (transactionData.paymentMethod !== 'Pending') {
+        for (const item of transactionData.items) {
+          if (!item.batchId) {
+            throw new Error(`Transaction item ${item.name} is missing a batch ID.`);
+          }
+    
+          const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
+          const productDoc = await transaction.get(productRef);
+          
+          if (!productDoc.exists()) {
+            throw new Error(`Product with ID ${item.productId} does not exist!`);
+          }
+          
+          const productData = productDoc.data();
+          const currentBatches: Batch[] = productData.batches || [];
+          
+          const batchIndex = currentBatches.findIndex(b => b.id === item.batchId);
+    
+          if (batchIndex === -1) {
+              throw new Error(`Batch with ID ${item.batchId} not found for product ${item.name}.`);
+          }
+    
+          const batchToUpdate = currentBatches[batchIndex];
+    
+          if (batchToUpdate.quantity < item.quantity) {
+              throw new Error(`Not enough stock for ${item.name} in batch ${item.batchId}. Available: ${batchToUpdate.quantity}, Requested: ${item.quantity}`);
+          }
+          
+          batchToUpdate.quantity -= item.quantity;
+          
+          // Filter out empty batches
+          const newBatches = currentBatches.filter(b => b.quantity > 0);
+          
+          transaction.update(productRef, { batches: newBatches });
+        }
     }
     
     transaction.set(newTransactionRef, transactionPayload);
@@ -295,6 +292,43 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
     ...transactionData,
     date: (transactionPayload.date as Timestamp).toDate().toISOString()
   };
+};
+
+export const updateTransaction = async (transactionId: string, data: Partial<Omit<Transaction, 'id'>>): Promise<void> => {
+    const transactionRef = doc(db, TRANSACTIONS_COLLECTION, transactionId);
+
+    await runTransaction(db, async (firestoreTransaction) => {
+        const transactionDoc = await firestoreTransaction.get(transactionRef);
+        if (!transactionDoc.exists()) {
+            throw new Error("Transaction not found.");
+        }
+        const oldTransactionData = transactionDoc.data() as Transaction;
+        
+        // If the transaction was pending and is now being marked as paid, we need to deduct stock.
+        if (oldTransactionData.paymentMethod === 'Pending' && (data.paymentMethod === 'Cash' || data.paymentMethod === 'Online')) {
+             for (const item of oldTransactionData.items) {
+                if (!item.batchId) throw new Error(`Transaction item ${item.name} is missing a batch ID.`);
+                
+                const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
+                const productDoc = await firestoreTransaction.get(productRef);
+                if (!productDoc.exists()) throw new Error(`Product with ID ${item.productId} does not exist!`);
+                
+                const productData = productDoc.data();
+                const currentBatches: Batch[] = productData.batches || [];
+                const batchIndex = currentBatches.findIndex(b => b.id === item.batchId);
+                if (batchIndex === -1) throw new Error(`Batch with ID ${item.batchId} not found for product ${item.name}.`);
+                
+                const batchToUpdate = currentBatches[batchIndex];
+                if (batchToUpdate.quantity < item.quantity) throw new Error(`Not enough stock for ${item.name} in batch ${item.batchId}. Available: ${batchToUpdate.quantity}, Requested: ${item.quantity}`);
+                
+                batchToUpdate.quantity -= item.quantity;
+                const newBatches = currentBatches.filter(b => b.quantity > 0);
+                firestoreTransaction.update(productRef, { batches: newBatches });
+            }
+        }
+        
+        firestoreTransaction.update(transactionRef, data);
+    });
 };
 
 export const deleteTransaction = async (transactionId: string): Promise<void> => {
@@ -308,29 +342,32 @@ export const deleteTransaction = async (transactionId: string): Promise<void> =>
 
         const transactionData = transactionDoc.data() as Omit<Transaction, 'id' | 'date'> & { date: Timestamp };
 
-        for (const item of transactionData.items) {
-            const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
-            const productDoc = await firestoreTransaction.get(productRef);
-
-            if (productDoc.exists() && item.batchId) {
-                const product = productDoc.data();
-                const batches: Batch[] = product.batches || [];
-                const batchIndex = batches.findIndex(b => b.id === item.batchId);
-
-                if (batchIndex > -1) {
-                    batches[batchIndex].quantity += item.quantity;
-                } else {
-                    // If batch was deleted, recreate it
-                    batches.push({
-                        id: item.batchId,
-                        price: item.price,
-                        quantity: item.quantity,
-                        // These dates are not available in the transaction, so we'll have to use defaults
-                        expiryDate: new Date().toISOString(), 
-                        receivedDate: new Date().toISOString()
-                    });
+        // Only restore stock for non-pending transactions
+        if (transactionData.paymentMethod !== 'Pending') {
+            for (const item of transactionData.items) {
+                const productRef = doc(db, PRODUCTS_COLLECTION, item.productId);
+                const productDoc = await firestoreTransaction.get(productRef);
+    
+                if (productDoc.exists() && item.batchId) {
+                    const product = productDoc.data();
+                    const batches: Batch[] = product.batches || [];
+                    const batchIndex = batches.findIndex(b => b.id === item.batchId);
+    
+                    if (batchIndex > -1) {
+                        batches[batchIndex].quantity += item.quantity;
+                    } else {
+                        // If batch was deleted, recreate it
+                        batches.push({
+                            id: item.batchId,
+                            price: item.price,
+                            quantity: item.quantity,
+                            // These dates are not available in the transaction, so we'll have to use defaults
+                            expiryDate: new Date().toISOString(), 
+                            receivedDate: new Date().toISOString()
+                        });
+                    }
+                    firestoreTransaction.update(productRef, { batches: batches });
                 }
-                firestoreTransaction.update(productRef, { batches: batches });
             }
         }
 
@@ -349,11 +386,14 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
             const transactionDoc = await firestoreTransaction.get(transactionRef);
             if (transactionDoc.exists()) {
                 const tData = transactionDoc.data() as Transaction;
-                for (const item of tData.items) {
-                    if (item.batchId) {
-                        const productRestores = stockRestores.get(item.productId) || [];
-                        productRestores.push({ batchId: item.batchId, quantity: item.quantity, price: item.price });
-                        stockRestores.set(item.productId, productRestores);
+                // Only restore stock for non-pending transactions
+                if (tData.paymentMethod !== 'Pending') {
+                    for (const item of tData.items) {
+                        if (item.batchId) {
+                            const productRestores = stockRestores.get(item.productId) || [];
+                            productRestores.push({ batchId: item.batchId, quantity: item.quantity, price: item.price });
+                            stockRestores.set(item.productId, productRestores);
+                        }
                     }
                 }
             }
@@ -495,5 +535,3 @@ export const listenToTransactions = (callback: (transactions: Transaction[]) => 
   });
   return unsubscribe;
 };
-
-    

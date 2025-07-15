@@ -43,7 +43,7 @@ export function SharedSalesForm({ allProducts, groups }: { allProducts: Product[
   const [productsInView, setProductsInView] = React.useState<Product[]>([]);
   const [cart, setCart] = React.useState<CartItem[]>([]);
   const [buyerName, setBuyerName] = React.useState('');
-  const [paymentMethod, setPaymentMethod] = React.useState<'Cash' | 'Online'>('Cash');
+  const [paymentMethod, setPaymentMethod] = React.useState<'Cash' | 'Online' | 'Pending'>('Cash');
   const [saleDate, setSaleDate] = React.useState<Date>(new Date());
   const [isQrOpen, setQrOpen] = React.useState(false);
   const [onlinePaymentSuccess, setOnlinePaymentSuccess] = React.useState(false);
@@ -146,7 +146,7 @@ const updateQuantity = (productId: string, batchId: string, newQuantity: number)
     }
   }, [paymentMethod, total]);
 
-  const onPaymentMethodChange = (value: 'Cash' | 'Online') => {
+  const onPaymentMethodChange = (value: 'Cash' | 'Online' | 'Pending') => {
       if (value === 'Online' && total === 0) {
         toast({
             variant: 'destructive',
@@ -172,7 +172,7 @@ const updateQuantity = (productId: string, batchId: string, newQuantity: number)
     return user?.group;
   }
 
-  const processSale = async (method: 'Cash' | 'Online') => {
+  const processSale = async (method: 'Cash' | 'Online' | 'Pending') => {
       setIsProcessing(true);
       const saleGroup = getSaleGroup();
       
@@ -202,11 +202,8 @@ const updateQuantity = (productId: string, batchId: string, newQuantity: number)
             paymentMethod: method,
             rep: user!.name,
             group: saleGroup,
+            buyerName: buyerName,
         };
-
-        if (buyerName) {
-            (transactionPayload as Transaction).buyerName = buyerName;
-        }
         
         await addTransaction(transactionPayload);
         
@@ -237,9 +234,11 @@ const updateQuantity = (productId: string, batchId: string, newQuantity: number)
       toast({ variant: 'destructive', title: "Cart is empty", description: "Please add products with a quantity greater than 0." });
       return;
     }
-    if (paymentMethod === 'Cash') {
-      await processSale('Cash');
+    if (!buyerName.trim()) {
+        toast({ variant: 'destructive', title: "Buyer Name Required", description: "Please enter the buyer's name." });
+        return;
     }
+    await processSale(paymentMethod);
   };
   
   const handleQrPaymentSuccess = async () => {
@@ -497,14 +496,15 @@ const updateQuantity = (productId: string, batchId: string, newQuantity: number)
                     </Popover>
                 </div>
                <div className="space-y-2">
-                  <Label htmlFor="buyer-name">Buyer Name (Optional)</Label>
-                  <Input id="buyer-name" value={buyerName} onChange={e => setBuyerName(e.target.value)} placeholder="John Doe"/>
+                  <Label htmlFor="buyer-name">Buyer Name</Label>
+                  <Input id="buyer-name" value={buyerName} onChange={e => setBuyerName(e.target.value)} placeholder="John Doe" required/>
                </div>
               <div className="space-y-2">
                 <Label>Payment Method</Label>
-                <RadioGroup value={paymentMethod} onValueChange={(v) => onPaymentMethodChange(v as 'Cash' | 'Online')} className="flex gap-4">
+                <RadioGroup value={paymentMethod} onValueChange={(v) => onPaymentMethodChange(v as 'Cash' | 'Online' | 'Pending')} className="flex gap-4">
                   <Label className="flex items-center gap-2 cursor-pointer"><RadioGroupItem value="Cash" /> Cash</Label>
                   <Label className="flex items-center gap-2 cursor-pointer"><RadioGroupItem value="Online" /> Online</Label>
+                  <Label className="flex items-center gap-2 cursor-pointer"><RadioGroupItem value="Pending" /> Pending</Label>
                 </RadioGroup>
               </div>
               <div className="flex justify-between font-bold text-lg">
@@ -628,6 +628,3 @@ function BatchSelectionDialog({ product, cart, onAddToCart }: { product: Product
         </DialogContent>
     );
 }
-
-
-    

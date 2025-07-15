@@ -27,8 +27,8 @@ export type Transaction = {
     batchId?: string; // Track which batch was sold from
   }[];
   total: number;
-  paymentMethod: 'Cash' | 'Online';
-  buyerName?: string;
+  paymentMethod: 'Cash' | 'Online' | 'Pending';
+  buyerName: string;
   rep: string;
   group: string;
 };
@@ -51,5 +51,3 @@ export type User = {
 export const products: Product[] = [];
 
 export const transactions: Transaction[] = [];
-
-    
