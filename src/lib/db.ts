@@ -402,33 +402,41 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
     if (transactionIds.length === 0) return;
 
     await runTransaction(db, async (firestoreTransaction) => {
+        const productUpdates = new Map<string, Batch[]>();
+
+        // Phase 1: Read all necessary documents.
+        const transactionRefs = transactionIds.map(id => doc(db, TRANSACTIONS_COLLECTION, id));
+        const transactionDocs = await Promise.all(transactionRefs.map(ref => firestoreTransaction.get(ref)));
+
         const stockRestores = new Map<string, { batchId: string, quantity: number, price: number }[]>();
-        
-        for (const id of transactionIds) {
-            const transactionRef = doc(db, TRANSACTIONS_COLLECTION, id);
-            const transactionDoc = await firestoreTransaction.get(transactionRef);
+
+        for (const transactionDoc of transactionDocs) {
             if (transactionDoc.exists()) {
                 const tData = transactionDoc.data() as Transaction;
-                // Only restore stock for non-pending transactions
                 if (tData.paymentMethod !== 'Pending') {
                     for (const item of tData.items) {
                         if (item.batchId) {
-                            const productRestores = stockRestores.get(item.productId) || [];
-                            productRestores.push({ batchId: item.batchId, quantity: item.quantity, price: item.price });
-                            stockRestores.set(item.productId, productRestores);
+                            const restores = stockRestores.get(item.productId) || [];
+                            restores.push({ batchId: item.batchId, quantity: item.quantity, price: item.price });
+                            stockRestores.set(item.productId, restores);
                         }
                     }
                 }
             }
         }
 
-        for (const [productId, restores] of stockRestores.entries()) {
-            const productRef = doc(db, PRODUCTS_COLLECTION, productId);
-            const productDoc = await firestoreTransaction.get(productRef);
+        const productIdsToUpdate = Array.from(stockRestores.keys());
+        const productRefsToUpdate = productIdsToUpdate.map(id => doc(db, PRODUCTS_COLLECTION, id));
+        const productDocsToUpdate = await Promise.all(productRefsToUpdate.map(ref => firestoreTransaction.get(ref)));
+
+        // Phase 2: Prepare updates in memory.
+        productDocsToUpdate.forEach((productDoc) => {
             if (productDoc.exists()) {
-                const product = productDoc.data();
-                const batches: Batch[] = product.batches || [];
-                
+                const productId = productDoc.id;
+                const productData = productDoc.data();
+                const batches: Batch[] = productData.batches || [];
+                const restores = stockRestores.get(productId) || [];
+
                 for (const restore of restores) {
                     const batchIndex = batches.findIndex(b => b.id === restore.batchId);
                     if (batchIndex > -1) {
@@ -443,12 +451,18 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
                         });
                     }
                 }
-                firestoreTransaction.update(productRef, { batches });
+                productUpdates.set(productId, batches);
             }
+        });
+
+        // Phase 3: Write all changes.
+        for (const [productId, updatedBatches] of productUpdates.entries()) {
+            const productRef = doc(db, PRODUCTS_COLLECTION, productId);
+            firestoreTransaction.update(productRef, { batches: updatedBatches });
         }
 
-        for (const id of transactionIds) {
-            const transactionRef = doc(db, TRANSACTIONS_COLLECTION, id);
+        for (const transactionId of transactionIds) {
+            const transactionRef = doc(db, TRANSACTIONS_COLLECTION, transactionId);
             firestoreTransaction.delete(transactionRef);
         }
     });
