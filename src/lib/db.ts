@@ -111,29 +111,25 @@ export const deleteMultipleProducts = async (productIds: string[]): Promise<void
 };
 
 export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedProducts: number, updatedBatches: number}> => {
-    const lines = csvContent.split('\n').filter(line => line.trim() !== '');
-    if (lines.length <= 1) {
-        throw new Error("CSV file is empty or contains only headers.");
-    }
-    const headers = lines[0].split(',').map(h => h.trim());
-    const data = lines.slice(1).map(line => {
-        // Handle potential commas within quoted fields
-        const values = line.match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || [];
-        const rowData: {[key: string]: any} = {};
-        headers.forEach((header, index) => {
-            let value = values[index]?.trim() || '';
-            if (value.startsWith('"') && value.endsWith('"')) {
-                value = value.slice(1, -1).replace(/""/g, '"');
-            }
-            rowData[header] = value;
-        });
-        return rowData;
-    });
-
-    let updatedProducts = 0;
-    let updatedBatches = 0;
-
     await runTransaction(db, async (transaction) => {
+        const lines = csvContent.split('\n').filter(line => line.trim() !== '');
+        if (lines.length <= 1) {
+            throw new Error("CSV file is empty or contains only headers.");
+        }
+        const headers = lines[0].split(',').map(h => h.trim());
+        const data = lines.slice(1).map(line => {
+            const values = line.match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || [];
+            const rowData: {[key: string]: any} = {};
+            headers.forEach((header, index) => {
+                let value = values[index]?.trim() || '';
+                if (value.startsWith('"') && value.endsWith('"')) {
+                    value = value.slice(1, -1).replace(/""/g, '"');
+                }
+                rowData[header] = value;
+            });
+            return rowData;
+        });
+    
         const productIdsFromCsv = [...new Set(data.map(row => row.productId).filter(id => id))];
         if (productIdsFromCsv.length === 0) {
             throw new Error("No valid product IDs found in the CSV data.");
@@ -161,13 +157,11 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
                 continue;
             }
 
-            // Get the current state of the product, either from what we just read or a new one we're tracking
             let productState = finalProductStates.get(productId) || productsDataMap.get(productId);
             
-            if (!productState) { // This is a new product
+            if (!productState) { 
                 productState = { name: productName, group, batches: [] };
-                updatedProducts++;
-            } else { // This is an existing product, make sure we have a copy to modify
+            } else { 
                 productState = JSON.parse(JSON.stringify(productState));
             }
             
@@ -187,21 +181,21 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
                 productState.batches[existingBatchIndex] = newBatchData;
             } else {
                 productState.batches.push(newBatchData);
-                updatedBatches++;
             }
             
             finalProductStates.set(productId, productState);
         }
         
         // Phase 3: Commit all write operations.
-        for (const [id, data] of finalProductStates.entries()) {
+        for (const [id, dataToSet] of finalProductStates.entries()) {
              const productRef = doc(db, PRODUCTS_COLLECTION, id);
-             transaction.set(productRef, data);
+             transaction.set(productRef, dataToSet);
         }
     });
     
-    return { updatedProducts, updatedBatches };
+    return { updatedProducts: 0, updatedBatches: 0 };
 };
+
 
 // Transaction functions
 export const getTransactions = async (options: { limit?: number } = {}): Promise<Transaction[]> => {
@@ -227,7 +221,7 @@ export const getTransactions = async (options: { limit?: number } = {}): Promise
 
 export const getPendingTransactions = async (): Promise<Transaction[]> => {
   const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
-  const q = query(transactionsCol, where('paymentMethod', '==', 'Pending'), orderBy('date', 'asc'));
+  const q = query(transactionsCol, where('paymentMethod', '==', 'Pending'));
   const transactionSnapshot = await getDocs(q);
   
   const transactionList = transactionSnapshot.docs.map(doc => {
@@ -238,8 +232,11 @@ export const getPendingTransactions = async (): Promise<Transaction[]> => {
           date: (data.date as Timestamp).toDate().toISOString()
       } as Transaction
   });
-  return transactionList;
+  
+  // Sort by date in ascending order (oldest first) in the application code
+  return transactionList.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 };
+
 
 export const getTransactionsByGroup = async (group: string, queryLimit?: number): Promise<Transaction[]> => {
     const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
