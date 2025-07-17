@@ -225,6 +225,22 @@ export const getTransactions = async (options: { limit?: number } = {}): Promise
   return transactionList;
 };
 
+export const getPendingTransactions = async (): Promise<Transaction[]> => {
+  const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
+  const q = query(transactionsCol, where('paymentMethod', '==', 'Pending'), orderBy('date', 'asc'));
+  const transactionSnapshot = await getDocs(q);
+  
+  const transactionList = transactionSnapshot.docs.map(doc => {
+      const data = doc.data();
+      return { 
+          id: doc.id, 
+          ...data,
+          date: (data.date as Timestamp).toDate().toISOString()
+      } as Transaction
+  });
+  return transactionList;
+};
+
 export const getTransactionsByGroup = async (group: string, queryLimit?: number): Promise<Transaction[]> => {
     const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
     const queryConstraints: QueryConstraint[] = [
@@ -259,53 +275,50 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
   };
   
   await runTransaction(db, async (transaction) => {
-    // Only process stock changes if payment is not pending
+    // Phase 1: Read all necessary documents
+    const productRefsMap = new Map<string, DocumentReference>();
     if (transactionData.paymentMethod !== 'Pending') {
-        const productRefsMap = new Map<string, DocumentReference>();
-        for (const item of transactionData.items) {
-            if (!productRefsMap.has(item.productId)) {
-                productRefsMap.set(item.productId, doc(db, PRODUCTS_COLLECTION, item.productId));
-            }
+      for (const item of transactionData.items) {
+        if (!productRefsMap.has(item.productId)) {
+          productRefsMap.set(item.productId, doc(db, PRODUCTS_COLLECTION, item.productId));
+        }
+      }
+    }
+    const productDocs = await Promise.all(
+        Array.from(productRefsMap.values()).map(ref => transaction.get(ref))
+    );
+    const productDocsMap = new Map<string, DocumentSnapshot>();
+    productDocs.forEach(doc => productDocsMap.set(doc.id, doc));
+
+    // Phase 2: Process logic and prepare updates in memory
+    const productUpdates = new Map<string, { batches: Batch[] }>();
+    if (transactionData.paymentMethod !== 'Pending') {
+      for (const item of transactionData.items) {
+        const productDoc = productDocsMap.get(item.productId);
+        if (!productDoc || !productDoc.exists()) throw new Error(`Product with ID ${item.productId} does not exist!`);
+        
+        const productData = productDoc.data();
+        const currentBatches: Batch[] = JSON.parse(JSON.stringify(productData.batches || []));
+        
+        const batchIndex = currentBatches.findIndex(b => b.id === item.batchId);
+        if (batchIndex === -1) throw new Error(`Batch with ID ${item.batchId} not found for product ${item.name}.`);
+        
+        const batchToUpdate = currentBatches[batchIndex];
+        if (batchToUpdate.quantity < item.quantity) {
+            throw new Error(`Not enough stock for ${item.name} in batch ${item.batchId}. Available: ${batchToUpdate.quantity}, Requested: ${item.quantity}`);
         }
         
-        // 1. Read all product documents
-        const productDocs = await Promise.all(
-            Array.from(productRefsMap.values()).map(ref => transaction.get(ref))
-        );
-        const productDocsMap = new Map<string, DocumentSnapshot>();
-        productDocs.forEach(doc => productDocsMap.set(doc.id, doc));
-
-        // 2. Process logic in memory
-        const productUpdates = new Map<string, { batches: Batch[] }>();
-        for (const item of transactionData.items) {
-            const productDoc = productDocsMap.get(item.productId);
-            if (!productDoc || !productDoc.exists()) throw new Error(`Product with ID ${item.productId} does not exist!`);
-            
-            const productData = productDoc.data();
-            const currentBatches: Batch[] = JSON.parse(JSON.stringify(productData.batches || []));
-            
-            const batchIndex = currentBatches.findIndex(b => b.id === item.batchId);
-            if (batchIndex === -1) throw new Error(`Batch with ID ${item.batchId} not found for product ${item.name}.`);
-            
-            const batchToUpdate = currentBatches[batchIndex];
-            if (batchToUpdate.quantity < item.quantity) {
-                throw new Error(`Not enough stock for ${item.name} in batch ${item.batchId}. Available: ${batchToUpdate.quantity}, Requested: ${item.quantity}`);
-            }
-            
-            batchToUpdate.quantity -= item.quantity;
-            
-            // Update the product's batches in our temporary map
-            productUpdates.set(item.productId, { batches: currentBatches.filter(b => b.quantity > 0) });
-        }
-
-        // 3. Write all changes
-        for (const [productId, updates] of productUpdates.entries()) {
-            const productRef = productRefsMap.get(productId)!;
-            transaction.update(productRef, updates);
-        }
+        batchToUpdate.quantity -= item.quantity;
+        
+        productUpdates.set(item.productId, { batches: currentBatches.filter(b => b.quantity > 0) });
+      }
     }
-    
-    // Write the new transaction document
+
+    // Phase 3: Write all changes
+    for (const [productId, updates] of productUpdates.entries()) {
+        const productRef = productRefsMap.get(productId)!;
+        transaction.update(productRef, updates);
+    }
     transaction.set(newTransactionRef, transactionPayload);
   });
   

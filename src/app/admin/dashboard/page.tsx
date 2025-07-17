@@ -2,15 +2,17 @@
 'use server';
 import { Suspense } from 'react';
 import { DashboardCard } from "@/components/dashboard-card";
-import { getProducts, getTransactions } from "@/lib/db";
+import { getProducts, getTransactions, getPendingTransactions } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { DollarSign, Wallet, QrCode, TrendingUp, Turtle } from "lucide-react";
+import { DollarSign, Wallet, QrCode, TrendingUp, Turtle, Hourglass } from "lucide-react";
 import type { Product, Transaction } from "@/lib/data";
 import { ExpiryAlert } from "@/components/expiry-alert";
 import { formatDistanceToNow } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import Link from 'next/link';
 
 async function StatCards() {
   const [products, transactions] = await Promise.all([
@@ -109,37 +111,50 @@ function StatCardsSkeleton() {
   );
 }
 
-async function RecentTransactionsTable() {
-    const transactions = await getTransactions({ limit: 5 });
+async function PendingTransactionsTable() {
+    const pendingTransactions = await getPendingTransactions();
+
     return (
         <Card>
-            <CardHeader>
-            <CardTitle>Recent Transactions</CardTitle>
-            <CardDescription>An overview of the latest sales across all groups.</CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Pending Transactions</CardTitle>
+                <CardDescription>Sales awaiting payment confirmation. Oldest are shown first.</CardDescription>
+              </div>
+               <Button asChild variant="outline" size="sm">
+                  <Link href="/admin/transactions">View All</Link>
+              </Button>
             </CardHeader>
             <CardContent>
-            <Table>
-                <TableHeader>
-                <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Group</TableHead>
-                    <TableHead>Items</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
-                </TableRow>
-                </TableHeader>
-                <TableBody>
-                {transactions.map(t => (
-                    <TableRow key={t.id}>
-                    <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
-                    <TableCell>
-                        <Badge variant="outline">{t.group}</Badge>
-                    </TableCell>
-                    <TableCell>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</TableCell>
-                    <TableCell className="text-right">₹{t.total.toFixed(2)}</TableCell>
-                    </TableRow>
-                ))}
-                </TableBody>
-            </Table>
+            {pendingTransactions.length > 0 ? (
+              <Table>
+                  <TableHeader>
+                  <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Group</TableHead>
+                      <TableHead>Buyer</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                  {pendingTransactions.map(t => (
+                      <TableRow key={t.id}>
+                      <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
+                      <TableCell>
+                          <Badge variant="outline">{t.group}</Badge>
+                      </TableCell>
+                      <TableCell>{t.buyerName}</TableCell>
+                      <TableCell className="text-right">₹{t.total.toFixed(2)}</TableCell>
+                      </TableRow>
+                  ))}
+                  </TableBody>
+              </Table>
+            ) : (
+                <div className="text-center text-muted-foreground py-10">
+                    <Hourglass className="h-8 w-8 mx-auto mb-2" />
+                    <p>No pending transactions found.</p>
+                </div>
+            )}
             </CardContent>
         </Card>
     );
@@ -274,7 +289,7 @@ export default async function AdminDashboard() {
 
       <div className="grid gap-6 md:grid-cols-2">
         <Suspense fallback={<TableSkeleton />}>
-          <RecentTransactionsTable />
+          <PendingTransactionsTable />
         </Suspense>
         
         <Suspense fallback={<TableSkeleton />}>
