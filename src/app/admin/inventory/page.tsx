@@ -1,25 +1,13 @@
 
-'use server';
-import { getProducts, getTransactions } from "@/lib/db";
+'use client';
+import React, { useMemo } from 'react';
+import { useData } from '@/components/auth-provider';
 import { InventoryTable } from "@/components/inventory-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Product } from "@/lib/data";
-import { revalidatePath } from "next/cache";
 
-export default async function InventoryPage() {
-  
-  const loadData = async () => {
-    const products = await getProducts();
-    const uniqueGroups = [...new Set(products.map(p => p.group))].sort();
-    return { products, groups: uniqueGroups };
-  };
-  
-  const { products, groups } = await loadData();
-
-  async function handleDataChange() {
-    'use server';
-    revalidatePath('/admin/inventory');
-  }
+export default function InventoryPage() {
+  const { products } = useData();
+  const uniqueGroups = useMemo(() => [...new Set(products.map(p => p.group))].sort(), [products]);
 
   return (
     <div className="space-y-4 py-4">
@@ -29,7 +17,7 @@ export default async function InventoryPage() {
           <CardDescription>Manage your products, view stock levels, and perform actions.</CardDescription>
         </CardHeader>
         <CardContent>
-          <InventoryTable initialProducts={products} onDataChange={handleDataChange} groups={groups} />
+          <InventoryTable initialProducts={products} groups={uniqueGroups} />
         </CardContent>
       </Card>
     </div>

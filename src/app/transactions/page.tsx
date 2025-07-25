@@ -1,35 +1,14 @@
 
-'use server'
+'use client'
 
-import { getTransactions, getUsers } from "@/lib/db";
+import React from 'react';
+import { useData, useAuth } from '@/components/auth-provider';
 import { RepTransactionList } from "@/components/rep-transaction-list";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { revalidatePath } from "next/cache";
-import { cookies } from 'next/headers';
-import type { User } from '@/lib/data';
 
-
-async function getAuthenticatedUser(): Promise<User | null> {
-    const userCookie = cookies().get('verdant-sales-user');
-    if (!userCookie) return null;
-    
-    try {
-        const user = JSON.parse(userCookie.value) as User;
-        if (!user || !user.id) return null;
-        // Fetch the latest user data to ensure it's not stale
-        const dbUsers = await getUsers();
-        return dbUsers.find(u => u.id === user.id) || null;
-    } catch {
-        return null;
-    }
-}
-
-
-export default async function TransactionsPage() {
-  const [user, transactions] = await Promise.all([
-      getAuthenticatedUser(),
-      getTransactions()
-  ]);
+export default function TransactionsPage() {
+  const { user } = useAuth();
+  const { transactions } = useData();
 
   if (!user) {
     return (
@@ -41,12 +20,6 @@ export default async function TransactionsPage() {
 
   const repTransactions = user ? transactions.filter(t => t.group === user.group) : [];
 
-  async function handleDataChange() {
-    'use server';
-    revalidatePath('/transactions');
-    revalidatePath('/dashboard');
-  }
-
   return (
     <Card className="h-full flex flex-col">
       <CardHeader>
@@ -57,7 +30,6 @@ export default async function TransactionsPage() {
         <RepTransactionList 
           initialTransactions={repTransactions}
           user={user}
-          onDataChange={handleDataChange}
         />
       </CardContent>
     </Card>

@@ -1,10 +1,13 @@
-'use server';
-import { SharedSalesForm } from "@/components/shared-sales-form";
-import { getProducts } from "@/lib/db";
 
-export default async function SalesPage() {
-    const products = await getProducts();
-    const uniqueGroups = [...new Set(products.map(p => p.group))].sort();
+'use client';
+import React, { useMemo } from 'react';
+import { useData } from "@/components/auth-provider";
+import { SharedSalesForm } from "@/components/shared-sales-form";
+
+export default function SalesPage() {
+    const { products } = useData();
+    const uniqueGroups = useMemo(() => [...new Set(products.map(p => p.group))].sort(), [products]);
+
     return (
         <div className="py-4">
             <SharedSalesForm allProducts={products} groups={uniqueGroups} />

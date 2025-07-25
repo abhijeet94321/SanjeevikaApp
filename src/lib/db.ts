@@ -629,4 +629,17 @@ export const listenToTransactions = (callback: (transactions: Transaction[]) => 
   return unsubscribe;
 };
 
-    
+export const listenToUsers = (callback: (users: User[]) => void) => {
+  const usersCol = collection(db, USERS_COLLECTION);
+  const q = query(usersCol, orderBy('name', 'asc'));
+  const unsubscribe = onSnapshot(q, (snapshot) => {
+    const userList = snapshot.docs.map(doc => {
+      const { password, ...userData } = doc.data();
+      return { id: doc.id, ...userData } as User;
+    });
+    callback(userList);
+  }, (error) => {
+    console.error("Error listening to users:", error);
+  });
+  return unsubscribe;
+};

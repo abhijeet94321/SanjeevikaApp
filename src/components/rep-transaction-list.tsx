@@ -27,11 +27,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 export function RepTransactionList({ 
     initialTransactions, 
     user,
-    onDataChange 
 }: { 
     initialTransactions: Transaction[], 
     user: User,
-    onDataChange: () => Promise<void> 
 }) {
     const [transactions, setTransactions] = React.useState<Transaction[]>(initialTransactions);
     const [filterPayment, setFilterPayment] = React.useState('all');
@@ -60,7 +58,6 @@ export function RepTransactionList({
                 title: "Transaction Deleted",
                 description: "The transaction has been removed and stock has been restored.",
             });
-            await onDataChange();
             setTransactionToDelete(null);
         } catch (error) {
             console.error("Failed to delete transaction:", error);
@@ -80,7 +77,7 @@ export function RepTransactionList({
                 return '';
             }
             const stringField = String(field);
-            if (stringField.search(/("|,|\n)/g) >= 0) {
+            if (stringField.search(/("|,|\\n)/g) >= 0) {
                 return `"${stringField.replace(/"/g, '""')}"`;
             }
             return stringField;
@@ -109,7 +106,7 @@ export function RepTransactionList({
             csvRows = [...csvRows, ...dataRows];
         }
 
-        const csvContent = csvRows.join('\n');
+        const csvContent = csvRows.join('\\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement('a');
         const url = URL.createObjectURL(blob);

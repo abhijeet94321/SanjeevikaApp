@@ -35,7 +35,7 @@ import { Label } from './ui/label';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu';
 
 
-export function AdminTransactionList({ initialTransactions, onDataChange }: { initialTransactions: Transaction[], onDataChange: () => Promise<void> }) {
+export function AdminTransactionList({ initialTransactions }: { initialTransactions: Transaction[]}) {
     const [transactions, setTransactions] = React.useState<Transaction[]>(initialTransactions);
     const [loading, setLoading] = React.useState(false);
     const [filterGroup, setFilterGroup] = React.useState('all');
@@ -73,7 +73,6 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
             await deleteMultipleTransactions(selectedRows);
             toast({ title: "Transactions Deleted", description: `${selectedRows.length} transactions have been removed and stock restored.`, variant: 'destructive' });
             setSelectedRows([]);
-            await onDataChange();
         } catch (error) {
             console.error(error);
             toast({ title: "Error", description: "Could not delete transactions.", variant: 'destructive' });
@@ -88,7 +87,6 @@ export function AdminTransactionList({ initialTransactions, onDataChange }: { in
         try {
             await updateTransaction(transactionId, { paymentMethod: newStatus });
             toast({ title: "Payment Status Updated", description: `Transaction has been updated to ${newStatus}.` });
-            await onDataChange();
         } catch (error) {
             console.error("Failed to update status:", error);
             toast({ title: "Error", description: "Could not update the payment status.", variant: "destructive" });

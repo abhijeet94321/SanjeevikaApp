@@ -1,19 +1,21 @@
-'use server';
+
+'use client';
+import React, { useMemo } from 'react';
+import { useData } from "@/components/auth-provider";
 import { ReportGenerator } from "@/components/report-generator";
-import { getProducts, getTransactions } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-export default async function ReportsPage() {
-    const [products, transactions] = await Promise.all([
-        getProducts(),
-        getTransactions()
-    ]);
+export default function ReportsPage() {
+    const { products, transactions } = useData();
 
-    const salesData = JSON.stringify({ products, transactions }, null, 2);
+    const salesData = useMemo(() => JSON.stringify({ products, transactions }, null, 2), [products, transactions]);
 
-    const productGroups = products.map(p => p.group);
-    const transactionGroups = transactions.map(t => t.group);
-    const uniqueGroups = [...new Set([...productGroups, ...transactionGroups])].sort();
+    const uniqueGroups = useMemo(() => {
+        const productGroups = products.map(p => p.group);
+        const transactionGroups = transactions.map(t => t.group);
+        return [...new Set([...productGroups, ...transactionGroups])].sort();
+    }, [products, transactions]);
+
 
     return (
         <div className="space-y-4 py-4">

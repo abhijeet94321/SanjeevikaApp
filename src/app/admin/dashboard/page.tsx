@@ -1,38 +1,45 @@
 
-'use server';
-import { Suspense } from 'react';
+'use client';
+
+import React, { useMemo } from 'react';
+import { useData } from "@/components/auth-provider";
 import { DashboardCard } from "@/components/dashboard-card";
-import { getProducts, getTransactions, getPendingTransactions } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { DollarSign, Wallet, QrCode, TrendingUp, Turtle, Hourglass } from "lucide-react";
-import type { Product, Transaction } from "@/lib/data";
 import { ExpiryAlert } from "@/components/expiry-alert";
 import { formatDistanceToNow } from 'date-fns';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
+import { Skeleton } from '@/components/ui/skeleton';
 
-async function StatCards() {
-  const [products, transactions] = await Promise.all([
-      getProducts(),
-      getTransactions()
-  ]);
+function StatCards() {
+  const { products, transactions } = useData();
 
-  const totalSales = transactions.reduce((sum, t) => sum + t.total, 0);
-  const cashSales = transactions.filter(t => t.paymentMethod === 'Cash').reduce((sum, t) => sum + t.total, 0);
-  const onlineSales = transactions.filter(t => t.paymentMethod === 'Online').reduce((sum, t) => sum + t.total, 0);
-  
-  const productSales = transactions.flatMap(t => t.items).reduce((acc, item) => {
-    acc[item.productId] = (acc[item.productId] || 0) + item.quantity;
-    return acc;
-  }, {} as Record<string, number>);
+  const { totalSales, cashSales, onlineSales, topSellingProduct, topSellingProductSales } = useMemo(() => {
+    const totalSales = transactions.reduce((sum, t) => sum + t.total, 0);
+    const cashSales = transactions.filter(t => t.paymentMethod === 'Cash').reduce((sum, t) => sum + t.total, 0);
+    const onlineSales = transactions.filter(t => t.paymentMethod === 'Online').reduce((sum, t) => sum + t.total, 0);
+    
+    const productSales = transactions.flatMap(t => t.items).reduce((acc, item) => {
+      acc[item.productId] = (acc[item.productId] || 0) + item.quantity;
+      return acc;
+    }, {} as Record<string, number>);
 
-  const topSellingProductId = Object.keys(productSales).length > 0 
-    ? Object.keys(productSales).reduce((a, b) => productSales[a] > productSales[b] ? a : b) 
-    : '';
-  const topSellingProduct = products.find(p => p.id === topSellingProductId);
+    const topSellingProductId = Object.keys(productSales).length > 0 
+      ? Object.keys(productSales).reduce((a, b) => productSales[a] > productSales[b] ? a : b) 
+      : '';
+    const topSellingProduct = products.find(p => p.id === topSellingProductId);
+
+    return {
+      totalSales,
+      cashSales,
+      onlineSales,
+      topSellingProduct,
+      topSellingProductSales: topSellingProductId ? productSales[topSellingProductId] : 0,
+    };
+  }, [products, transactions]);
 
   return (
     <>
@@ -57,62 +64,20 @@ async function StatCards() {
       <DashboardCard 
         title="Top Selling Product" 
         value={topSellingProduct?.name || 'N/A'}
-        description={topSellingProduct ? `Sold ${productSales[topSellingProductId] || 0} units` : 'No sales yet'} 
+        description={topSellingProduct ? `Sold ${topSellingProductSales || 0} units` : 'No sales yet'} 
         Icon={TrendingUp} 
       />
     </>
   );
 }
 
-function StatCardsSkeleton() {
-  return (
-    <>
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium"><Skeleton className="h-4 w-24" /></CardTitle>
-          <Skeleton className="h-4 w-4" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-8 w-32 mb-1" />
-          <Skeleton className="h-3 w-40" />
-        </CardContent>
-      </Card>
-       <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium"><Skeleton className="h-4 w-24" /></CardTitle>
-          <Skeleton className="h-4 w-4" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-8 w-32 mb-1" />
-          <Skeleton className="h-3 w-40" />
-        </CardContent>
-      </Card>
-       <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium"><Skeleton className="h-4 w-24" /></CardTitle>
-          <Skeleton className="h-4 w-4" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-8 w-32 mb-1" />
-          <Skeleton className="h-3 w-40" />
-        </CardContent>
-      </Card>
-       <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium"><Skeleton className="h-4 w-24" /></CardTitle>
-          <Skeleton className="h-4 w-4" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-8 w-32 mb-1" />
-          <Skeleton className="h-3 w-40" />
-        </CardContent>
-      </Card>
-    </>
-  );
-}
-
-async function PendingTransactionsTable() {
-    const pendingTransactions = await getPendingTransactions();
+function PendingTransactionsTable() {
+    const { transactions } = useData();
+    const pendingTransactions = useMemo(() => 
+        transactions
+            .filter(t => t.paymentMethod === 'Pending')
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    , [transactions]);
 
     return (
         <Card>
@@ -160,59 +125,36 @@ async function PendingTransactionsTable() {
     );
 }
 
-function TableSkeleton() {
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle><Skeleton className="h-7 w-48" /></CardTitle>
-                <CardDescription><Skeleton className="h-4 w-64" /></CardDescription>
-            </CardHeader>
-            <CardContent>
-                <div className="space-y-4">
-                    <Skeleton className="h-10 w-full" />
-                    <Skeleton className="h-10 w-full" />
-                    <Skeleton className="h-10 w-full" />
-                    <Skeleton className="h-10 w-full" />
-                </div>
-            </CardContent>
-        </Card>
-    );
-}
+function SlowMovingProducts() {
+    const { products, transactions } = useData();
 
-
-async function SlowMovingProducts() {
-    const [products, transactions] = await Promise.all([
-      getProducts(),
-      getTransactions()
-    ]);
-
-    const now = new Date();
-    
-    // Logic for Slow-Moving Products
-    const lastSaleDateMap = new Map<string, string>();
-    transactions.forEach(t => {
-        t.items.forEach(item => {
-            if (!lastSaleDateMap.has(item.productId) || new Date(t.date) > new Date(lastSaleDateMap.get(item.productId)!)) {
-                lastSaleDateMap.set(item.productId, t.date);
-            }
+    const slowMovingProducts = useMemo(() => {
+        const now = new Date();
+        const lastSaleDateMap = new Map<string, string>();
+        transactions.forEach(t => {
+            t.items.forEach(item => {
+                if (!lastSaleDateMap.has(item.productId) || new Date(t.date) > new Date(lastSaleDateMap.get(item.productId)!)) {
+                    lastSaleDateMap.set(item.productId, t.date);
+                }
+            });
         });
-    });
 
-    const ninetyDaysAgo = new Date();
-    ninetyDaysAgo.setDate(now.getDate() - 90);
+        const ninetyDaysAgo = new Date();
+        ninetyDaysAgo.setDate(now.getDate() - 90);
 
-    const slowMovingProducts = products
-        .map(p => ({
-            ...p,
-            lastSold: lastSaleDateMap.get(p.id)
-        }))
-        .filter(p => !p.lastSold || new Date(p.lastSold) < ninetyDaysAgo)
-        .sort((a, b) => {
-            if (!a.lastSold) return -1; // Never sold products first
-            if (!b.lastSold) return 1;
-            return new Date(a.lastSold).getTime() - new Date(b.lastSold).getTime();
-        })
-        .slice(0, 5); // Limit to top 5
+        return products
+            .map(p => ({
+                ...p,
+                lastSold: lastSaleDateMap.get(p.id)
+            }))
+            .filter(p => !p.lastSold || new Date(p.lastSold) < ninetyDaysAgo)
+            .sort((a, b) => {
+                if (!a.lastSold) return -1;
+                if (!b.lastSold) return 1;
+                return new Date(a.lastSold).getTime() - new Date(b.lastSold).getTime();
+            })
+            .slice(0, 5);
+    }, [products, transactions]);
 
     return (
         <Card>
@@ -251,50 +193,43 @@ async function SlowMovingProducts() {
     );
 }
 
-async function ExpiryAlertLoader() {
-  const products = await getProducts();
-  const now = new Date();
-  const thirtyDaysFromNow = new Date();
-  thirtyDaysFromNow.setDate(now.getDate() + 30);
+function ExpiryAlertLoader() {
+  const { products } = useData();
+  const expiringProducts = useMemo(() => {
+    const now = new Date();
+    const thirtyDaysFromNow = new Date();
+    thirtyDaysFromNow.setDate(now.getDate() + 30);
 
-  const expiringProducts = products.flatMap(p => 
-      p.batches
-          .filter(b => {
-              if (!b.expiryDate) return false;
-              const expiryDate = new Date(b.expiryDate);
-              return expiryDate > now && expiryDate <= thirtyDaysFromNow;
-          })
-          .map(b => ({
-              productName: p.name,
-              quantity: b.quantity,
-              expiryDate: b.expiryDate
-          }))
-  );
+    return products.flatMap(p => 
+        p.batches
+            .filter(b => {
+                if (!b.expiryDate) return false;
+                const expiryDate = new Date(b.expiryDate);
+                return expiryDate > now && expiryDate <= thirtyDaysFromNow;
+            })
+            .map(b => ({
+                productName: p.name,
+                quantity: b.quantity,
+                expiryDate: b.expiryDate
+            }))
+    );
+  }, [products]);
+
   return <ExpiryAlert expiringProducts={expiringProducts} />;
 }
 
-
-export default async function AdminDashboard() {
+export default function AdminDashboard() {
   return (
     <div className="space-y-6 py-4">
-      <Suspense fallback={null}>
-        <ExpiryAlertLoader />
-      </Suspense>
+      <ExpiryAlertLoader />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Suspense fallback={<StatCardsSkeleton />}>
-          <StatCards />
-        </Suspense>
+        <StatCards />
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <Suspense fallback={<TableSkeleton />}>
-          <PendingTransactionsTable />
-        </Suspense>
-        
-        <Suspense fallback={<TableSkeleton />}>
-          <SlowMovingProducts />
-        </Suspense>
+        <PendingTransactionsTable />
+        <SlowMovingProducts />
       </div>
     </div>
   );

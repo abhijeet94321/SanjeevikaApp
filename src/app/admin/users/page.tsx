@@ -1,28 +1,19 @@
 
-'use server';
-import { getUsers, getProducts, getTransactions } from "@/lib/db";
+'use client';
+import React, { useMemo } from 'react';
+import { useData } from '@/components/auth-provider';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { UserManagement } from "@/components/user-management";
-import { revalidatePath } from "next/cache";
 
-export default async function UsersPage() {
-  
-  const [users, products, transactions] = await Promise.all([
-      getUsers(),
-      getProducts(),
-      getTransactions(),
-  ]);
+export default function UsersPage() {
+  const { users, products, transactions } = useData();
 
-  const productGroups = products.map(p => p.group);
-  const transactionGroups = transactions.map(t => t.group);
-  const userGroups = users.filter(u => u.role === 'representative' && u.group).map(u => u.group as string);
-
-  const uniqueGroups = [...new Set([...productGroups, ...transactionGroups, ...userGroups])].sort();
-
-  async function handleDataChange() {
-    'use server';
-    revalidatePath('/admin/users');
-  }
+  const uniqueGroups = useMemo(() => {
+    const productGroups = products.map(p => p.group);
+    const transactionGroups = transactions.map(t => t.group);
+    const userGroups = users.filter(u => u.role === 'representative' && u.group).map(u => u.group as string);
+    return [...new Set([...productGroups, ...transactionGroups, ...userGroups])].sort();
+  }, [products, transactions, users]);
 
   return (
     <div className="space-y-4 py-4">
@@ -32,7 +23,7 @@ export default async function UsersPage() {
           <CardDescription>Add, view, and manage users for your application.</CardDescription>
         </CardHeader>
         <CardContent>
-          <UserManagement initialUsers={users} onDataChange={handleDataChange} groups={uniqueGroups} />
+          <UserManagement initialUsers={users} groups={uniqueGroups} />
         </CardContent>
       </Card>
     </div>

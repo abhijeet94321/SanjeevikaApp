@@ -1,51 +1,45 @@
 
-'use server';
-import React, { Suspense } from "react";
+'use client';
+import React, { useMemo } from "react";
+import { useAuth, useData } from "@/components/auth-provider";
 import { DashboardCard } from "@/components/dashboard-card";
-import { getProductsByGroup, getTransactionsByGroup, getUsers } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DollarSign, Wallet, QrCode, TrendingUp } from "lucide-react";
-import type { Product, Transaction, User } from "@/lib/data";
-import { cookies } from 'next/headers';
+import type { User } from "@/lib/data";
 import { Skeleton } from "@/components/ui/skeleton";
 
-async function getAuthenticatedUser(): Promise<User | null> {
-    const userCookie = cookies().get('verdant-sales-user');
-    if (!userCookie) return null;
+function RepStatCards({ user }: { user: User }) {
+  const { products, transactions } = useData();
+
+  const { totalSales, cashSales, onlineSales, topSellingProduct, topSellingProductSales } = useMemo(() => {
+    if (!user.group) return { totalSales: 0, cashSales: 0, onlineSales: 0, topSellingProduct: null, topSellingProductSales: 0 };
     
-    try {
-        const user = JSON.parse(userCookie.value) as User;
-        if (!user || !user.id) return null;
-        // Fetch the latest user data to ensure it's not stale
-        const dbUser = await getUsers();
-        return dbUser.find(u => u.id === user.id) || null;
-    } catch {
-        return null;
-    }
-}
+    const groupProducts = products.filter(p => p.group === user.group);
+    const groupTransactions = transactions.filter(t => t.group === user.group);
 
-async function RepStatCards({ user }: { user: User }) {
-  if (!user.group) return null;
+    const totalSales = groupTransactions.reduce((sum, t) => sum + t.total, 0);
+    const cashSales = groupTransactions.filter(t => t.paymentMethod === 'Cash').reduce((sum, t) => sum + t.total, 0);
+    const onlineSales = groupTransactions.filter(t => t.paymentMethod === 'Online').reduce((sum, t) => sum + t.total, 0);
+    
+    const productSales = groupTransactions.flatMap(t => t.items).reduce((acc, item) => {
+      acc[item.productId] = (acc[item.productId] || 0) + item.quantity;
+      return acc;
+    }, {} as Record<string, number>);
 
-  const [products, transactions] = await Promise.all([
-      getProductsByGroup(user.group),
-      getTransactionsByGroup(user.group)
-  ]);
+    const topSellingProductId = Object.keys(productSales).length > 0 
+      ? Object.keys(productSales).reduce((a, b) => productSales[a] > productSales[b] ? a : b)
+      : '';
+    const topSellingProduct = groupProducts.find(p => p.id === topSellingProductId);
 
-  const totalSales = transactions.reduce((sum, t) => sum + t.total, 0);
-  const cashSales = transactions.filter(t => t.paymentMethod === 'Cash').reduce((sum, t) => sum + t.total, 0);
-  const onlineSales = transactions.filter(t => t.paymentMethod === 'Online').reduce((sum, t) => sum + t.total, 0);
-  
-  const productSales = transactions.flatMap(t => t.items).reduce((acc, item) => {
-    acc[item.productId] = (acc[item.productId] || 0) + item.quantity;
-    return acc;
-  }, {} as Record<string, number>);
-
-  const topSellingProductId = Object.keys(productSales).length > 0 
-    ? Object.keys(productSales).reduce((a, b) => productSales[a] > productSales[b] ? a : b)
-    : '';
-  const topSellingProduct = products.find(p => p.id === topSellingProductId);
+    return {
+      totalSales,
+      cashSales,
+      onlineSales,
+      topSellingProduct,
+      topSellingProductSales: topSellingProductId ? productSales[topSellingProductId] : 0,
+    };
+  }, [user, products, transactions]);
   
   return (
      <>
@@ -70,27 +64,22 @@ async function RepStatCards({ user }: { user: User }) {
         <DashboardCard 
           title="Top Selling Product" 
           value={topSellingProduct?.name || 'N/A'}
-          description={topSellingProduct ? `Sold ${productSales[topSellingProductId] || 0} units` : 'No sales yet'}
+          description={topSellingProduct ? `Sold ${topSellingProductSales || 0} units` : 'No sales yet'}
           Icon={TrendingUp} 
         />
       </>
   )
 }
 
-function StatCardsSkeleton() {
-  return (
-    <>
-      <Card><CardHeader><Skeleton className="h-5 w-24" /></CardHeader><CardContent><Skeleton className="h-8 w-32" /><Skeleton className="h-4 w-40 mt-1" /></CardContent></Card>
-      <Card><CardHeader><Skeleton className="h-5 w-24" /></CardHeader><CardContent><Skeleton className="h-8 w-32" /><Skeleton className="h-4 w-40 mt-1" /></CardContent></Card>
-      <Card><CardHeader><Skeleton className="h-5 w-24" /></CardHeader><CardContent><Skeleton className="h-8 w-32" /><Skeleton className="h-4 w-40 mt-1" /></CardContent></Card>
-      <Card><CardHeader><Skeleton className="h-5 w-24" /></CardHeader><CardContent><Skeleton className="h-8 w-32" /><Skeleton className="h-4 w-40 mt-1" /></CardContent></Card>
-    </>
-  )
-}
+function RepRecentActivity({ user }: { user: User }) {
+  const { transactions } = useData();
 
-async function RepRecentActivity({ user }: { user: User }) {
-  if (!user.group) return null;
-  const transactions = await getTransactionsByGroup(user.group, 10);
+  const recentTransactions = useMemo(() => {
+    if (!user.group) return [];
+    return transactions
+      .filter(t => t.group === user.group)
+      .slice(0, 10);
+  }, [user, transactions]);
 
   return (
      <Card>
@@ -109,7 +98,7 @@ async function RepRecentActivity({ user }: { user: User }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {transactions.map(t => (
+              {recentTransactions.map(t => (
                 <TableRow key={t.id}>
                   <TableCell>{new Date(t.date).toLocaleDateString()}</TableCell>
                   <TableCell>{t.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</TableCell>
@@ -124,45 +113,23 @@ async function RepRecentActivity({ user }: { user: User }) {
   )
 }
 
-function TableSkeleton() {
+export default function RepDashboard() {
+  const { user } = useAuth();
+
+  if (!user) {
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle><Skeleton className="h-7 w-48" /></CardTitle>
-                <CardDescription><Skeleton className="h-4 w-64" /></CardDescription>
-            </CardHeader>
-            <CardContent>
-                <div className="space-y-4">
-                    <Skeleton className="h-10 w-full" />
-                    <Skeleton className="h-10 w-full" />
-                    <Skeleton className="h-10 w-full" />
-                    <Skeleton className="h-10 w-full" />
-                </div>
-            </CardContent>
-        </Card>
+        <div className="flex h-screen w-full items-center justify-center bg-background">
+            <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+        </div>
     );
-}
-
-export default async function RepDashboard() {
-  const user = await getAuthenticatedUser();
-
-  if (!user) return (
-    <div className="flex h-screen w-full items-center justify-center bg-background">
-      <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-    </div>
-  );
+  }
 
   return (
     <div className="space-y-6 py-4">
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Suspense fallback={<StatCardsSkeleton />}>
-          <RepStatCards user={user} />
-        </Suspense>
+        <RepStatCards user={user} />
       </div>
-
-      <Suspense fallback={<TableSkeleton />}>
-        <RepRecentActivity user={user} />
-      </Suspense>
+      <RepRecentActivity user={user} />
     </div>
   );
 }

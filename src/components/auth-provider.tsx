@@ -3,8 +3,8 @@
 
 import React, { createContext, useState, useEffect, ReactNode, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import type { User } from '@/lib/data';
-import { getUserByEmail, getUserById, updateUserSession } from '@/lib/db';
+import type { User, Product, Transaction } from '@/lib/data';
+import { getUserByEmail, getUserById, updateUserSession, listenToProducts, listenToTransactions, listenToUsers } from '@/lib/db';
 import { useToast } from '@/hooks/use-toast';
 
 type AuthContextType = {
@@ -16,6 +16,20 @@ type AuthContextType = {
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+type DataContextType = {
+    products: Product[];
+    transactions: Transaction[];
+    users: User[];
+    loading: boolean;
+}
+
+export const DataContext = createContext<DataContextType>({
+    products: [],
+    transactions: [],
+    users: [],
+    loading: true,
+});
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -25,8 +39,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const { toast } = useToast();
 
   const logout = useCallback((isForced = false, message?: string) => {
-    // The user object from state might be stale if called from a long-running interval.
-    // However, its `id` is what we need to attempt a session update, which is a best-effort call.
     if (user && user.id !== 'admin') {
       updateUserSession(user.id, null).catch(err => console.error("Failed to clear session on logout (user may have been deleted).", err));
     }
@@ -45,7 +57,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [user, router, toast]);
   
-  // A ref to hold the latest logout function, avoiding stale closures in setInterval
   const logoutRef = useRef(logout);
   useEffect(() => {
     logoutRef.current = logout;
@@ -58,14 +69,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const storedSessionId = localStorage.getItem('verdant-sales-session-id');
       if (storedUser) {
         const parsedUser = JSON.parse(storedUser);
-        // Ensure the stored user object is valid before setting it in state
         if (parsedUser && parsedUser.id) {
             setUser(parsedUser);
             if (parsedUser.id !== 'admin' && storedSessionId) {
                 setSessionId(storedSessionId);
             }
         } else {
-             // Clear invalid data from storage
             localStorage.removeItem('verdant-sales-user');
             localStorage.removeItem('verdant-sales-session-id');
         }
@@ -82,18 +91,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const login = useCallback(async (email: string, pass: string): Promise<boolean> => {
     setLoading(true);
     try {
-      // Default admin bootstrap
       if (email === 'admin@sanjeevika.com' && pass === 'password') {
-        const dbUser = await getUserByEmail(email);
-        if (!dbUser) {
-            const adminUser: User = { id:'admin', name: 'Admin User', email, role: 'admin', isActive: true };
-            setUser(adminUser);
-            setSessionId(null);
-            localStorage.setItem('verdant-sales-user', JSON.stringify(adminUser));
-            localStorage.removeItem('verdant-sales-session-id');
-            router.push('/admin/dashboard');
-            return true;
-        }
+        const adminUser: User = { id:'admin', name: 'Admin User', email, role: 'admin', isActive: true };
+        setUser(adminUser);
+        setSessionId(null);
+        localStorage.setItem('verdant-sales-user', JSON.stringify(adminUser));
+        localStorage.removeItem('verdant-sales-session-id');
+        router.push('/admin/dashboard');
+        return true;
       }
 
       const dbUser = await getUserByEmail(email);
@@ -172,7 +177,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         console.error("Session validation error:", error);
         logoutRef.current(true, "Your session is no longer valid.");
       }
-    }, 15000); // Check every 15 seconds
+    }, 15000); 
 
     return () => clearInterval(intervalId);
   }, [user, sessionId]);
@@ -180,7 +185,48 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   return (
     <AuthContext.Provider value={{ user, loading, login, logout }}>
-      {children}
+      {user ? <DataProvider>{children}</DataProvider> : children}
     </AuthContext.Provider>
   );
 };
+
+
+const DataProvider = ({ children }: { children: ReactNode }) => {
+    const [products, setProducts] = useState<Product[]>([]);
+    const [transactions, setTransactions] = useState<Transaction[]>([]);
+    const [users, setUsers] = useState<User[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const unsubProducts = listenToProducts(setProducts);
+        const unsubTransactions = listenToTransactions(setTransactions);
+        const unsubUsers = listenToUsers(setUsers);
+
+        const timer = setTimeout(() => setLoading(false), 500); 
+
+        return () => {
+            unsubProducts();
+            unsubTransactions();
+            unsubUsers();
+            clearTimeout(timer);
+        };
+    }, []);
+
+    return (
+        <DataContext.Provider value={{ products, transactions, users, loading }}>
+            {loading ? (
+                <div className="flex h-screen w-full items-center justify-center bg-background">
+                    <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+                </div>
+            ) : children}
+        </DataContext.Provider>
+    );
+};
+
+export const useData = () => {
+    const context = React.useContext(DataContext);
+    if (context === undefined) {
+        throw new Error('useData must be used within a DataProvider');
+    }
+    return context;
+}

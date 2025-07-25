@@ -39,7 +39,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Switch } from "./ui/switch";
 
-export function UserManagement({ initialUsers, onDataChange, groups }: { initialUsers: User[], onDataChange: () => Promise<void>, groups: string[] }) {
+export function UserManagement({ initialUsers, groups }: { initialUsers: User[], groups: string[] }) {
   const [users, setUsers] = React.useState<User[]>(initialUsers);
   const [isFormOpen, setFormOpen] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -64,7 +64,6 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
     try {
       await addUser(formData);
       toast({ title: "User Added", description: `${formData.name} has been successfully added.` });
-      await onDataChange();
       handleCloseForm();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Could not save the user.", variant: 'destructive' });
@@ -78,7 +77,6 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
     try {
       await updateUser(userId, data);
       toast({ title: "User Updated", description: successMessage });
-      await onDataChange();
     } catch (error) {
       console.error(error);
       toast({ title: "Error", description: "The update failed. Please try again.", variant: "destructive" });
@@ -114,7 +112,6 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
       await deleteUser(userToDelete.id);
       toast({ title: "User Deleted", description: `${userToDelete.name} has been removed.`, variant: 'destructive' });
       setUserToDelete(null);
-      await onDataChange();
     } catch (error) {
       console.error("Failed to delete user:", error);
       toast({ title: "Error", description: "Could not delete the user.", variant: 'destructive' });
@@ -128,7 +125,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
         return '';
     }
     const stringField = String(field);
-    if (stringField.search(/("|,|\n)/g) >= 0) {
+    if (stringField.search(/("|,|\\n)/g) >= 0) {
         return `"${stringField.replace(/"/g, '""')}"`;
     }
     return stringField;
@@ -153,7 +150,7 @@ export function UserManagement({ initialUsers, onDataChange, groups }: { initial
         ].join(',')
       )
     ];
-    const csvContent = csvRows.join('\n');
+    const csvContent = csvRows.join('\\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);

@@ -1,15 +1,8 @@
 
 'use server';
-
-import { revalidatePath } from "next/cache";
-
+// This file is no longer needed as we are using real-time data listeners
+// and client-side state management. The UI will update automatically.
+// I am leaving this file empty to avoid breaking any imports, but it can be deleted.
 export async function revalidateSalesPaths(isAdmin: boolean) {
-  if (isAdmin) {
-    revalidatePath('/admin/transactions');
-    revalidatePath('/admin/dashboard');
-    revalidatePath('/admin/inventory');
-  } else {
-    revalidatePath('/transactions');
-    revalidatePath('/dashboard');
-  }
+  // No-op
 }

@@ -51,7 +51,6 @@ import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Calendar } from "./ui/calendar";
 import { format, addDays, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
-import { Badge } from "./ui/badge";
 
 type ProductWithSales = Product & { stockSold?: number };
 type SortKey = keyof ProductWithSales | '';
@@ -72,7 +71,7 @@ function getPriceRange(batches: Batch[]): string {
     return `₹${minPrice.toFixed(2)} - ₹${maxPrice.toFixed(2)}`;
 }
 
-export function InventoryTable({ initialProducts, onDataChange, groups }: { initialProducts: ProductWithSales[], onDataChange: () => Promise<void>, groups: string[] }) {
+export function InventoryTable({ initialProducts, groups }: { initialProducts: ProductWithSales[], groups: string[] }) {
   const [products, setProducts] = React.useState<ProductWithSales[]>(initialProducts);
   const [isFormOpen, setFormOpen] = React.useState(false);
   const [isBatchFormOpen, setBatchFormOpen] = React.useState(false);
@@ -140,7 +139,6 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         await addProduct(newProductData);
         toast({ title: "Product Added", description: `Product has been successfully added.` });
       }
-      await onDataChange();
       setFormOpen(false);
       setEditingProduct(null);
     } catch (error: any) {
@@ -170,7 +168,6 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         await updateProduct(editingProduct.id, { batches: updatedBatches });
         
         toast({ title: "Batch Added", description: `New batch for ${editingProduct.name} has been added.`});
-        await onDataChange();
         setBatchFormOpen(false);
         setEditingProduct(null);
     } catch(error: any) {
@@ -184,7 +181,6 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
     try {
         await deleteProduct(productId);
         toast({ title: "Product Deleted", description: "The product has been removed.", variant: 'destructive' });
-        await onDataChange();
     } catch (error) {
         toast({ title: "Error", description: "Could not delete the product.", variant: 'destructive' });
     }
@@ -196,7 +192,6 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         await deleteMultipleProducts(selectedRows);
         toast({ title: "Products Deleted", description: `${selectedRows.length} products have been removed.`, variant: 'destructive' });
         setSelectedRows([]);
-        await onDataChange();
     } catch (error) {
         toast({ title: "Error", description: "Could not delete the selected products.", variant: 'destructive' });
     } finally {
@@ -246,7 +241,7 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
         toastDescription = "No inventory data to export, but an empty file with headers was downloaded.";
     }
     
-    const csvContent = csvRows.join('\n');
+    const csvContent = csvRows.join('\\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -266,14 +261,12 @@ export function InventoryTable({ initialProducts, onDataChange, groups }: { init
       const content = e.target?.result as string;
       setIsSubmitting(true);
       try {
-        const inventoryUpdates = await bulkUpdateInventory(content);
-        toast({ title: "Import Successful", description: `Processed ${inventoryUpdates.updatedProducts} products and ${inventoryUpdates.updatedBatches} batches.` });
-        await onDataChange();
+        await bulkUpdateInventory(content);
+        toast({ title: "Import Successful", description: `Inventory has been updated.` });
       } catch (error: any) {
         toast({ title: "Import Failed", description: error.message || "An error occurred during import.", variant: "destructive" });
       } finally {
         setIsSubmitting(false);
-        // Reset file input
         if (fileInputRef.current) {
           fileInputRef.current.value = "";
         }
@@ -635,5 +628,3 @@ function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: Prod
         </DialogContent>
     )
 }
-
-    

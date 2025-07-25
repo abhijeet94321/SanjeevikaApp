@@ -1,11 +1,13 @@
-'use server';
+
+'use client';
+import React, { useMemo } from 'react';
+import { useData } from "@/components/auth-provider";
 import { SharedSalesForm } from "@/components/shared-sales-form";
-import { getProducts } from "@/lib/db";
 import { Card, CardContent } from "@/components/ui/card";
 
-export default async function AdminSalesPage() {
-    const products = await getProducts();
-    const uniqueGroups = [...new Set(products.map(p => p.group))].sort();
+export default function AdminSalesPage() {
+    const { products } = useData();
+    const uniqueGroups = useMemo(() => [...new Set(products.map(p => p.group))].sort(), [products]);
 
     return (
         <div className="py-4">
