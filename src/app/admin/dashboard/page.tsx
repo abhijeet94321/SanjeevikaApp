@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, Suspense } from 'react';
 import { useData } from "@/components/auth-provider";
 import { DashboardCard } from "@/components/dashboard-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -218,18 +218,96 @@ function ExpiryAlertLoader() {
   return <ExpiryAlert expiringProducts={expiringProducts} />;
 }
 
+function StatCardsSkeleton() {
+    return (
+        <>
+            <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <Skeleton className="h-4 w-[100px]" />
+                    <Skeleton className="h-4 w-4" />
+                </CardHeader>
+                <CardContent>
+                    <Skeleton className="h-8 w-[150px] mb-2" />
+                    <Skeleton className="h-3 w-full" />
+                </CardContent>
+            </Card>
+            <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <Skeleton className="h-4 w-[100px]" />
+                    <Skeleton className="h-4 w-4" />
+                </CardHeader>
+                <CardContent>
+                    <Skeleton className="h-8 w-[150px] mb-2" />
+                    <Skeleton className="h-3 w-full" />
+                </CardContent>
+            </Card>
+            <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <Skeleton className="h-4 w-[100px]" />
+                    <Skeleton className="h-4 w-4" />
+                </CardHeader>
+                <CardContent>
+                    <Skeleton className="h-8 w-[150px] mb-2" />
+                    <Skeleton className="h-3 w-full" />
+                </CardContent>
+            </Card>
+            <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <Skeleton className="h-4 w-[100px]" />
+                    <Skeleton className="h-4 w-4" />
+                </CardHeader>
+                <CardContent>
+                    <Skeleton className="h-8 w-[150px] mb-2" />
+                    <Skeleton className="h-3 w-full" />
+                </CardContent>
+            </Card>
+        </>
+    )
+}
+
+function TableSkeleton() {
+    return (
+        <Card>
+            <CardHeader>
+                <Skeleton className="h-6 w-[200px]" />
+                <Skeleton className="h-4 w-full mt-1" />
+            </CardHeader>
+            <CardContent>
+                <div className="space-y-2">
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
 export default function AdminDashboard() {
+  const { loading } = useData();
+
   return (
     <div className="space-y-6 py-4">
-      <ExpiryAlertLoader />
+      <Suspense fallback={null}>
+        {!loading && <ExpiryAlertLoader />}
+      </Suspense>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <StatCards />
+        <Suspense fallback={<StatCardsSkeleton />}>
+          {!loading && <StatCards />}
+          {loading && <StatCardsSkeleton />}
+        </Suspense>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <PendingTransactionsTable />
-        <SlowMovingProducts />
+        <Suspense fallback={<TableSkeleton />}>
+          {!loading && <PendingTransactionsTable />}
+          {loading && <TableSkeleton />}
+        </Suspense>
+        <Suspense fallback={<TableSkeleton />}>
+          {!loading && <SlowMovingProducts />}
+          {loading && <TableSkeleton />}
+        </Suspense>
       </div>
     </div>
   );

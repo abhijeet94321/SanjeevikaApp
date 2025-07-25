@@ -195,14 +195,42 @@ const DataProvider = ({ children }: { children: ReactNode }) => {
     const [products, setProducts] = useState<Product[]>([]);
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [users, setUsers] = useState<User[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [isDataLoading, setIsDataLoading] = useState(true);
 
     useEffect(() => {
-        const unsubProducts = listenToProducts(setProducts);
-        const unsubTransactions = listenToTransactions(setTransactions);
-        const unsubUsers = listenToUsers(setUsers);
+        let productCount = 0;
+        let transactionCount = 0;
+        let userCount = 0;
 
-        const timer = setTimeout(() => setLoading(false), 500); 
+        const checkDataLoaded = () => {
+            if (productCount > 0 && transactionCount > 0 && userCount > 0) {
+                setIsDataLoading(false);
+            }
+        };
+
+        const unsubProducts = listenToProducts((data) => {
+            setProducts(data);
+            productCount = data.length > 0 ? 1 : 0;
+            checkDataLoaded();
+        });
+        const unsubTransactions = listenToTransactions((data) => {
+            setTransactions(data);
+            transactionCount = data.length > 0 ? 1 : 0;
+            checkDataLoaded();
+        });
+        const unsubUsers = listenToUsers((data) => {
+            setUsers(data);
+            userCount = data.length > 0 ? 1 : 0;
+            checkDataLoaded();
+        });
+        
+        // Timeout to prevent perpetual loading state if collections are empty
+        const timer = setTimeout(() => {
+            if(isDataLoading) {
+              setIsDataLoading(false);
+            }
+        }, 3000);
+
 
         return () => {
             unsubProducts();
@@ -210,15 +238,11 @@ const DataProvider = ({ children }: { children: ReactNode }) => {
             unsubUsers();
             clearTimeout(timer);
         };
-    }, []);
+    }, [isDataLoading]);
 
     return (
-        <DataContext.Provider value={{ products, transactions, users, loading }}>
-            {loading ? (
-                <div className="flex h-screen w-full items-center justify-center bg-background">
-                    <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-                </div>
-            ) : children}
+        <DataContext.Provider value={{ products, transactions, users, loading: isDataLoading }}>
+            {children}
         </DataContext.Provider>
     );
 };

@@ -98,16 +98,16 @@ export const deleteProduct = async (productId: string): Promise<void> => {
 export const deleteMultipleProducts = async (productIds: string[]): Promise<void> => {
     if (productIds.length === 0) return;
   
-    const batchSize = 500;
-    for (let i = 0; i < productIds.length; i += batchSize) {
-        const chunk = productIds.slice(i, i + batchSize);
-        const batch = writeBatch(db);
-        chunk.forEach(id => {
-            const productDoc = doc(db, PRODUCTS_COLLECTION, id);
-            batch.delete(productDoc);
-        });
-        await batch.commit();
-    }
+    await runTransaction(db, async (firestoreTransaction) => {
+        // Phase 1: Read all necessary documents.
+        const productRefsToDelete = productIds.map(id => doc(db, PRODUCTS_COLLECTION, id));
+        // No need to read the documents, just delete them.
+        
+        // Phase 2: Write all changes.
+        for (const productRef of productRefsToDelete) {
+            firestoreTransaction.delete(productRef);
+        }
+    });
 };
 
 export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedProducts: number, updatedBatches: number}> => {
