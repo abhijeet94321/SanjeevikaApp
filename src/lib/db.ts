@@ -155,14 +155,18 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
         for (const row of data) {
             const { productId, productName, group, price, batchId, quantity, expiryDate, receivedDate } = row;
             if (!productId || !productName || !group || !price || !batchId || !quantity) {
-                console.warn("Skipping row with missing essential data:", row);
-                continue;
+                 console.warn("Skipping row with missing essential data:", row);
+                 continue;
             }
 
-            let productState = finalProductStates.get(productId) || JSON.parse(JSON.stringify(productsDataMap.get(productId)));
-            
-            if (!productState) { 
-                productState = { name: productName, group, batches: [], stock: 0 };
+            let productState = finalProductStates.get(productId);
+            if (!productState) {
+                const existingProductData = productsDataMap.get(productId);
+                if (existingProductData) {
+                    productState = JSON.parse(JSON.stringify(existingProductData));
+                } else {
+                    productState = { name: productName, group, batches: [], stock: 0 };
+                }
             }
             
             productState.name = productName;
