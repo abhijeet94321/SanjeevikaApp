@@ -73,21 +73,29 @@ export const addProduct = async (productData: Omit<Product, 'stock'>): Promise<P
     throw new Error(`Product with ID ${productData.id} already exists.`);
   }
 
+  const stock = calculateStockFromBatches(productData.batches || []);
   const dataToAdd = {
     name: productData.name,
     group: productData.group,
     batches: productData.batches || [],
+    stock: stock,
   };
   await setDoc(productDocRef, dataToAdd);
   return { 
       ...productData,
-      stock: calculateStockFromBatches(dataToAdd.batches) 
+      stock,
   };
 };
 
 export const updateProduct = async (productId: string, data: Partial<Omit<Product, 'id' | 'stock'>>): Promise<void> => {
   const productDoc = doc(db, PRODUCTS_COLLECTION, productId);
-  await updateDoc(productDoc, data);
+  const dataToUpdate: Partial<Product> = { ...data };
+
+  if (data.batches) {
+      dataToUpdate.stock = calculateStockFromBatches(data.batches);
+  }
+  
+  await updateDoc(productDoc, dataToUpdate);
 };
 
 export const deleteProduct = async (productId: string): Promise<void> => {
@@ -99,12 +107,8 @@ export const deleteMultipleProducts = async (productIds: string[]): Promise<void
     if (productIds.length === 0) return;
   
     await runTransaction(db, async (firestoreTransaction) => {
-        // Phase 1: Read all necessary documents.
-        const productRefsToDelete = productIds.map(id => doc(db, PRODUCTS_COLLECTION, id));
-        // No need to read the documents, just delete them.
-        
-        // Phase 2: Write all changes.
-        for (const productRef of productRefsToDelete) {
+        for (const productId of productIds) {
+            const productRef = doc(db, PRODUCTS_COLLECTION, productId);
             firestoreTransaction.delete(productRef);
         }
     });
@@ -139,16 +143,16 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
         const productRefs = productIdsFromCsv.map(id => doc(db, PRODUCTS_COLLECTION, id));
         const productDocs = await Promise.all(productRefs.map(ref => transaction.get(ref)));
         
-        const productsDataMap = new Map<string, { name: string, group: string, batches: Batch[] }>();
+        const productsDataMap = new Map<string, { name: string, group: string, batches: Batch[], stock: number }>();
         productDocs.forEach((docSnap, index) => {
             const id = productIdsFromCsv[index];
             if (docSnap.exists()) {
-                productsDataMap.set(id, docSnap.data() as { name: string, group: string, batches: Batch[] });
+                productsDataMap.set(id, docSnap.data() as { name: string, group: string, batches: Batch[], stock: number });
             }
         });
 
         // Phase 2: Process updates in memory.
-        const finalProductStates = new Map<string, { name: string, group: string, batches: Batch[] }>();
+        const finalProductStates = new Map<string, { name: string, group: string, batches: Batch[], stock: number }>();
 
         for (const row of data) {
             const { productId, productName, group, price, batchId, quantity, expiryDate, receivedDate } = row;
@@ -160,7 +164,7 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
             let productState = finalProductStates.get(productId) || productsDataMap.get(productId);
             
             if (!productState) { 
-                productState = { name: productName, group, batches: [] };
+                productState = { name: productName, group, batches: [], stock: 0 };
             } else { 
                 productState = JSON.parse(JSON.stringify(productState));
             }
@@ -183,6 +187,7 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
                 productState.batches.push(newBatchData);
             }
             
+            productState.stock = calculateStockFromBatches(productState.batches);
             finalProductStates.set(productId, productState);
         }
         
@@ -288,7 +293,7 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
     productDocs.forEach(doc => productDocsMap.set(doc.id, doc));
 
     // Phase 2: Process logic and prepare updates in memory
-    const productUpdates = new Map<string, { batches: Batch[] }>();
+    const productUpdates = new Map<string, Partial<Product>>();
     if (transactionData.paymentMethod !== 'Pending') {
       for (const item of transactionData.items) {
         const productDoc = productDocsMap.get(item.productId);
@@ -307,7 +312,11 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
         
         batchToUpdate.quantity -= item.quantity;
         
-        productUpdates.set(item.productId, { batches: currentBatches.filter(b => b.quantity > 0) });
+        const updatedBatches = currentBatches.filter(b => b.quantity > 0)
+        productUpdates.set(item.productId, { 
+            batches: updatedBatches,
+            stock: calculateStockFromBatches(updatedBatches)
+        });
       }
     }
 
@@ -355,7 +364,7 @@ export const updateTransaction = async (transactionId: string, data: Partial<Omi
         productDocs.forEach(doc => productDocsMap.set(doc.id, doc));
 
         // 2. Logic Phase (calculate stock changes)
-        const productUpdates = new Map<string, { batches: Batch[] }>();
+        const productUpdates = new Map<string, Partial<Product>>();
         if (stockNeedsDeduction) {
             for (const item of oldTransactionData.items) {
                 const productDoc = productDocsMap.get(item.productId);
@@ -371,7 +380,11 @@ export const updateTransaction = async (transactionId: string, data: Partial<Omi
                 if (batchToUpdate.quantity < item.quantity) throw new Error(`Not enough stock for ${item.name} in batch ${item.batchId}.`);
                 
                 batchToUpdate.quantity -= item.quantity;
-                productUpdates.set(item.productId, { batches: currentBatches.filter(b => b.quantity > 0) });
+                const updatedBatches = currentBatches.filter(b => b.quantity > 0);
+                productUpdates.set(item.productId, { 
+                    batches: updatedBatches,
+                    stock: calculateStockFromBatches(updatedBatches)
+                });
             }
         }
 
@@ -413,7 +426,7 @@ export const deleteTransaction = async (transactionId: string): Promise<void> =>
         productDocs.forEach(doc => productDocsMap.set(doc.id, doc));
 
         // 2. Logic Phase (calculate stock changes)
-        const productUpdates = new Map<string, { batches: Batch[] }>();
+        const productUpdates = new Map<string, Partial<Product>>();
         if (stockNeedsRestoring) {
             for (const item of transactionData.items) {
                 const productDoc = productDocsMap.get(item.productId);
@@ -433,7 +446,10 @@ export const deleteTransaction = async (transactionId: string): Promise<void> =>
                             receivedDate: new Date().toISOString()
                         });
                     }
-                    productUpdates.set(item.productId, { batches });
+                    productUpdates.set(item.productId, { 
+                        batches: batches,
+                        stock: calculateStockFromBatches(batches)
+                    });
                 }
             }
         }
@@ -485,7 +501,7 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
 
 
         // Phase 2: Prepare updates in memory.
-        const productUpdates = new Map<string, { batches: Batch[] }>();
+        const productUpdates = new Map<string, Partial<Product>>();
         for(const [productId, restores] of stockRestores.entries()){
              const productData = productDataMap.get(productId);
              if(productData){
@@ -504,7 +520,10 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
                         });
                     }
                 }
-                productUpdates.set(productId, { batches });
+                productUpdates.set(productId, { 
+                    batches: batches,
+                    stock: calculateStockFromBatches(batches)
+                });
              }
         }
 
