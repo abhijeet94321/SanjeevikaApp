@@ -88,7 +88,7 @@ export const addProduct = async (productData: Omit<Product, 'stock'>): Promise<P
 };
 
 export const updateProduct = async (productId: string, data: Partial<Omit<Product, 'id' | 'stock'>>): Promise<void> => {
-  const productDoc = doc(db, PRODUCTS_COLLECTION, productId);
+  const productDoc = doc(db, PRODUCTS_COLlection, productId);
   const dataToUpdate: Partial<Product> = { ...data };
 
   if (data.batches) {
@@ -139,7 +139,6 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
             throw new Error("No valid product IDs found in the CSV data.");
         }
         
-        // Phase 1: Read all product documents first.
         const productRefs = productIdsFromCsv.map(id => doc(db, PRODUCTS_COLLECTION, id));
         const productDocs = await Promise.all(productRefs.map(ref => transaction.get(ref)));
         
@@ -151,13 +150,12 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
             }
         });
 
-        // Phase 2: Process updates in memory.
         const finalProductStates = new Map<string, { name: string, group: string, batches: Batch[], stock: number }>();
 
         for (const row of data) {
             const { productId, productName, group, price, batchId, quantity, expiryDate, receivedDate } = row;
-            if (!productId || !productName || !group || !price || !batchId || !quantity || !expiryDate || !receivedDate) {
-                console.warn("Skipping row with missing data:", row);
+            if (!productId || !productName || !group || !price || !batchId || !quantity) {
+                console.warn("Skipping row with missing essential data:", row);
                 continue;
             }
 
@@ -173,12 +171,12 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
             productState.group = group;
 
             const existingBatchIndex = productState.batches.findIndex(b => b.id === batchId);
-            const newBatchData = {
+            const newBatchData: Batch = {
                 id: batchId,
                 price: parseFloat(price),
                 quantity: parseInt(quantity, 10),
-                expiryDate: new Date(expiryDate).toISOString(),
-                receivedDate: new Date(receivedDate).toISOString()
+                expiryDate: expiryDate ? new Date(expiryDate).toISOString() : new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString(),
+                receivedDate: receivedDate ? new Date(receivedDate).toISOString() : new Date().toISOString()
             };
 
             if (existingBatchIndex !== -1) {
@@ -191,7 +189,6 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
             finalProductStates.set(productId, productState);
         }
         
-        // Phase 3: Commit all write operations.
         for (const [id, dataToSet] of finalProductStates.entries()) {
              const productRef = doc(db, PRODUCTS_COLLECTION, id);
              transaction.set(productRef, dataToSet);
@@ -238,7 +235,6 @@ export const getPendingTransactions = async (): Promise<Transaction[]> => {
       } as Transaction
   });
   
-  // Sort by date in ascending order (oldest first) in the application code
   return transactionList.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 };
 
@@ -277,7 +273,6 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
   };
   
   await runTransaction(db, async (transaction) => {
-    // Phase 1: Read all necessary documents
     const productRefsMap = new Map<string, DocumentReference>();
     if (transactionData.paymentMethod !== 'Pending') {
       for (const item of transactionData.items) {
@@ -292,7 +287,6 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
     const productDocsMap = new Map<string, DocumentSnapshot>();
     productDocs.forEach(doc => productDocsMap.set(doc.id, doc));
 
-    // Phase 2: Process logic and prepare updates in memory
     const productUpdates = new Map<string, Partial<Product>>();
     if (transactionData.paymentMethod !== 'Pending') {
       for (const item of transactionData.items) {
@@ -320,7 +314,6 @@ export const addTransaction = async (transactionData: Omit<Transaction, 'id'>): 
       }
     }
 
-    // Phase 3: Write all changes
     for (const [productId, updates] of productUpdates.entries()) {
         const productRef = productRefsMap.get(productId)!;
         transaction.update(productRef, updates);
@@ -340,7 +333,6 @@ export const updateTransaction = async (transactionId: string, data: Partial<Omi
     const transactionRef = doc(db, TRANSACTIONS_COLLECTION, transactionId);
 
     await runTransaction(db, async (firestoreTransaction) => {
-        // 1. Read Phase
         const transactionDoc = await firestoreTransaction.get(transactionRef);
         if (!transactionDoc.exists()) {
             throw new Error("Transaction not found.");
@@ -363,7 +355,6 @@ export const updateTransaction = async (transactionId: string, data: Partial<Omi
         const productDocsMap = new Map<string, DocumentSnapshot>();
         productDocs.forEach(doc => productDocsMap.set(doc.id, doc));
 
-        // 2. Logic Phase (calculate stock changes)
         const productUpdates = new Map<string, Partial<Product>>();
         if (stockNeedsDeduction) {
             for (const item of oldTransactionData.items) {
@@ -388,7 +379,6 @@ export const updateTransaction = async (transactionId: string, data: Partial<Omi
             }
         }
 
-        // 3. Write Phase
         for (const [productId, updates] of productUpdates.entries()) {
             const productRef = productRefsMap.get(productId)!;
             firestoreTransaction.update(productRef, updates);
@@ -400,7 +390,6 @@ export const updateTransaction = async (transactionId: string, data: Partial<Omi
 
 export const deleteTransaction = async (transactionId: string): Promise<void> => {
     await runTransaction(db, async (firestoreTransaction) => {
-        // 1. Read Phase
         const transactionRef = doc(db, TRANSACTIONS_COLLECTION, transactionId);
         const transactionDoc = await firestoreTransaction.get(transactionRef);
 
@@ -425,7 +414,6 @@ export const deleteTransaction = async (transactionId: string): Promise<void> =>
         const productDocsMap = new Map<string, DocumentSnapshot>();
         productDocs.forEach(doc => productDocsMap.set(doc.id, doc));
 
-        // 2. Logic Phase (calculate stock changes)
         const productUpdates = new Map<string, Partial<Product>>();
         if (stockNeedsRestoring) {
             for (const item of transactionData.items) {
@@ -454,7 +442,6 @@ export const deleteTransaction = async (transactionId: string): Promise<void> =>
             }
         }
 
-        // 3. Write Phase
         for(const [productId, updates] of productUpdates.entries()) {
             const productRef = productRefsMap.get(productId)!;
             firestoreTransaction.update(productRef, updates);
@@ -467,7 +454,6 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
     if (transactionIds.length === 0) return;
 
     await runTransaction(db, async (firestoreTransaction) => {
-        // Phase 1: Read all necessary documents.
         const transactionRefs = transactionIds.map(id => doc(db, TRANSACTIONS_COLLECTION, id));
         const transactionDocs = await Promise.all(transactionRefs.map(ref => firestoreTransaction.get(ref)));
 
@@ -500,7 +486,6 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
         })
 
 
-        // Phase 2: Prepare updates in memory.
         const productUpdates = new Map<string, Partial<Product>>();
         for(const [productId, restores] of stockRestores.entries()){
              const productData = productDataMap.get(productId);
@@ -527,7 +512,6 @@ export const deleteMultipleTransactions = async (transactionIds: string[]): Prom
              }
         }
 
-        // Phase 3: Write all changes.
         for (const [productId, updates] of productUpdates.entries()) {
             const productRef = doc(db, PRODUCTS_COLLECTION, productId);
             firestoreTransaction.update(productRef, updates);
