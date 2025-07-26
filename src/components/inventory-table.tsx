@@ -19,7 +19,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ArrowUpDown, Download, Upload, Trash2, Search, Calendar as CalendarIcon, PackagePlus } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ArrowUpDown, Download, Upload, Trash2, Search, Calendar as CalendarIcon, PackagePlus, Pencil } from "lucide-react";
 import { StockIndicator } from "./stock-indicator";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -76,6 +76,7 @@ export function InventoryTable({ initialProducts, groups }: { initialProducts: P
   const [isFormOpen, setFormOpen] = React.useState(false);
   const [isBatchFormOpen, setBatchFormOpen] = React.useState(false);
   const [editingProduct, setEditingProduct] = React.useState<ProductWithSales | null>(null);
+  const [editingBatch, setEditingBatch] = React.useState<Batch | null>(null);
   const [sortKey, setSortKey] = React.useState<SortKey>('name');
   const [sortDirection, setSortDirection] = React.useState<'asc' | 'desc'>('asc');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -83,6 +84,7 @@ export function InventoryTable({ initialProducts, groups }: { initialProducts: P
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [selectedRows, setSelectedRows] = React.useState<string[]>([]);
   const [isDeleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
+  const [deletingBatchInfo, setDeletingBatchInfo] = React.useState<{product: Product, batch: Batch} | null>(null);
   const [filterGroup, setFilterGroup] = React.useState('all');
   const [searchQuery, setSearchQuery] = React.useState('');
 
@@ -148,30 +150,29 @@ export function InventoryTable({ initialProducts, groups }: { initialProducts: P
     }
   };
   
-  const handleAddBatch = async (batchData: {id: string, quantity: number, price: number, expiryDate: Date, receivedDate: Date}) => {
+  const handleAddOrEditBatch = async (batchData: Batch) => {
     if (!editingProduct) return;
     setIsSubmitting(true);
     try {
-        const newBatch: Batch = {
-            id: batchData.id,
-            quantity: batchData.quantity,
-            price: batchData.price,
-            expiryDate: batchData.expiryDate.toISOString(),
-            receivedDate: batchData.receivedDate.toISOString(),
-        };
-
-        if (editingProduct.batches.some(b => b.id === newBatch.id)) {
-            throw new Error(`Batch with ID ${newBatch.id} already exists for this product.`);
+        let updatedBatches: Batch[];
+        if (editingBatch) { // Editing existing batch
+            updatedBatches = editingProduct.batches.map(b => b.id === editingBatch.id ? batchData : b);
+            toast({ title: "Batch Updated", description: `Batch ${batchData.id} has been updated.`});
+        } else { // Adding new batch
+            if (editingProduct.batches.some(b => b.id === batchData.id)) {
+                throw new Error(`Batch with ID ${batchData.id} already exists for this product.`);
+            }
+            updatedBatches = [...(editingProduct.batches || []), batchData];
+            toast({ title: "Batch Added", description: `New batch for ${editingProduct.name} has been added.`});
         }
-
-        const updatedBatches = [...(editingProduct.batches || []), newBatch];
+        
         await updateProduct(editingProduct.id, { batches: updatedBatches });
         
-        toast({ title: "Batch Added", description: `New batch for ${editingProduct.name} has been added.`});
         setBatchFormOpen(false);
         setEditingProduct(null);
+        setEditingBatch(null);
     } catch(error: any) {
-        toast({ title: "Error", description: error.message || "Could not add batch.", variant: 'destructive' });
+        toast({ title: "Error", description: error.message || "Could not save batch.", variant: 'destructive' });
     } finally {
         setIsSubmitting(false);
     }
@@ -183,6 +184,22 @@ export function InventoryTable({ initialProducts, groups }: { initialProducts: P
         toast({ title: "Product Deleted", description: "The product has been removed.", variant: 'destructive' });
     } catch (error) {
         toast({ title: "Error", description: "Could not delete the product.", variant: 'destructive' });
+    }
+  };
+
+  const handleDeleteBatch = async () => {
+    if (!deletingBatchInfo) return;
+    const { product, batch } = deletingBatchInfo;
+    setIsSubmitting(true);
+    try {
+        const updatedBatches = product.batches.filter(b => b.id !== batch.id);
+        await updateProduct(product.id, { batches: updatedBatches });
+        toast({ title: "Batch Deleted", description: `Batch ${batch.id} has been removed.`, variant: 'destructive' });
+        setDeletingBatchInfo(null);
+    } catch (error) {
+        toast({ title: "Error", description: "Could not delete the batch.", variant: 'destructive' });
+    } finally {
+        setIsSubmitting(false);
     }
   };
 
@@ -312,7 +329,7 @@ export function InventoryTable({ initialProducts, groups }: { initialProducts: P
                 <Button size="sm" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={isSubmitting}>
                     <Upload className="h-4 w-4 mr-2" /> Import
                 </Button>
-                <Dialog open={isFormOpen} onOpenChange={setFormOpen}>
+                <Dialog open={isFormOpen} onOpenChange={(isOpen) => { if (!isOpen) setEditingProduct(null); setFormOpen(isOpen); }}>
                     <DialogTrigger asChild>
                         <Button size="sm" onClick={() => setEditingProduct(null)} disabled={isSubmitting}>
                             <PlusCircle className="h-4 w-4 mr-2" /> Add Product
@@ -378,13 +395,21 @@ export function InventoryTable({ initialProducts, groups }: { initialProducts: P
                 <TableCell>
                     <div className="flex flex-col gap-2">
                         {product.batches?.sort((a,b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime()).map(batch => (
-                           <div key={batch.id} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-xs p-2 rounded-md border bg-muted/50">
+                           <div key={batch.id} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-xs p-2 rounded-md border bg-muted/50 relative group/batch">
                                 <div className="font-semibold col-span-2">Batch: {batch.id}</div>
                                 <div>Price: <span className="font-medium">₹{batch.price.toFixed(2)}</span></div>
                                 <div className="text-right">Stock: <span className="font-medium">{batch.quantity} units</span></div>
                                 <div className="col-span-2 text-muted-foreground flex justify-between">
                                     <span>Rec: {batch.receivedDate ? format(parseISO(batch.receivedDate), "dd/MM/yy") : 'N/A'}</span>
                                     <span>Exp: {batch.expiryDate ? format(parseISO(batch.expiryDate), "dd/MM/yy") : 'N/A'}</span>
+                                </div>
+                                <div className="absolute top-1 right-1 flex gap-1 opacity-0 group-hover/batch:opacity-100 transition-opacity">
+                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => { setEditingProduct(product); setEditingBatch(batch); setBatchFormOpen(true); }}>
+                                        <Pencil className="h-3 w-3" />
+                                    </Button>
+                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setDeletingBatchInfo({product, batch})}>
+                                        <Trash2 className="h-3 w-3 text-destructive" />
+                                    </Button>
                                 </div>
                             </div>
                         ))}
@@ -404,7 +429,7 @@ export function InventoryTable({ initialProducts, groups }: { initialProducts: P
                       <DropdownMenuItem onClick={() => { setEditingProduct(product); setFormOpen(true); }}>
                         Edit Product Details
                       </DropdownMenuItem>
-                       <DropdownMenuItem onClick={() => { setEditingProduct(product); setBatchFormOpen(true); }}>
+                       <DropdownMenuItem onClick={() => { setEditingProduct(product); setEditingBatch(null); setBatchFormOpen(true); }}>
                         <PackagePlus className="mr-2 h-4 w-4" />
                         Add New Batch
                       </DropdownMenuItem>
@@ -440,12 +465,35 @@ export function InventoryTable({ initialProducts, groups }: { initialProducts: P
                 </AlertDialogAction>
             </AlertDialogFooter>
         </AlertDialogContent>
-    </AlertDialog>
-     <Dialog open={isBatchFormOpen} onOpenChange={setBatchFormOpen}>
+      </AlertDialog>
+      <AlertDialog open={!!deletingBatchInfo} onOpenChange={(isOpen) => { if (!isOpen) setDeletingBatchInfo(null)}}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Delete Batch?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Are you sure you want to delete batch "{deletingBatchInfo?.batch.id}" from product "{deletingBatchInfo?.product.name}"? This action cannot be undone.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel disabled={isSubmitting} onClick={() => setDeletingBatchInfo(null)}>Cancel</AlertDialogCancel>
+                <AlertDialogAction 
+                    onClick={handleDeleteBatch} 
+                    disabled={isSubmitting} 
+                    className={buttonVariants({ variant: "destructive" })}
+                >
+                    {isSubmitting ? (
+                        <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div>
+                    ) : `Delete Batch`}
+                </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+     <Dialog open={isBatchFormOpen} onOpenChange={(isOpen) => { if (!isOpen) { setEditingProduct(null); setEditingBatch(null); } setBatchFormOpen(isOpen); }}>
         <BatchForm
             product={editingProduct}
-            onSubmit={handleAddBatch}
-            onClose={() => { setBatchFormOpen(false); setEditingProduct(null); }}
+            batch={editingBatch}
+            onSubmit={handleAddOrEditBatch}
+            onClose={() => { setBatchFormOpen(false); setEditingProduct(null); setEditingBatch(null); }}
             isSubmitting={isSubmitting}
         />
      </Dialog>
@@ -511,13 +559,32 @@ function ProductForm({ product, onSubmit, onClose, isSubmitting }: { product: Pr
     );
 }
 
-function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: ProductWithSales | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean }) {
+function BatchForm({ product, batch, onSubmit, onClose, isSubmitting }: { product: ProductWithSales | null, batch: Batch | null, onSubmit: (data: any) => void, onClose: () => void, isSubmitting: boolean }) {
     const { toast } = useToast();
+    const isEditing = !!batch;
+
     const [id, setId] = React.useState('');
     const [quantity, setQuantity] = React.useState(1);
     const [price, setPrice] = React.useState(0);
     const [receivedDate, setReceivedDate] = React.useState<Date | undefined>(new Date());
     const [expiryDate, setExpiryDate] = React.useState<Date | undefined>(addDays(new Date(), 365));
+
+    React.useEffect(() => {
+        if(batch) {
+            setId(batch.id);
+            setQuantity(batch.quantity);
+            setPrice(batch.price);
+            setReceivedDate(batch.receivedDate ? parseISO(batch.receivedDate) : undefined);
+            setExpiryDate(batch.expiryDate ? parseISO(batch.expiryDate) : undefined);
+        } else {
+            // Reset for new batch
+            setId('');
+            setQuantity(1);
+            setPrice(0);
+            setReceivedDate(new Date());
+            setExpiryDate(addDays(new Date(), 365));
+        }
+    }, [batch]);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -537,7 +604,13 @@ function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: Prod
             toast({ title: "Invalid Dates", description: "Received date cannot be after the expiry date.", variant: "destructive"});
             return;
         }
-        onSubmit({ id, quantity: Number(quantity), price: Number(price), expiryDate, receivedDate });
+        onSubmit({ 
+            id, 
+            quantity: Number(quantity), 
+            price: Number(price), 
+            expiryDate: expiryDate.toISOString(), 
+            receivedDate: receivedDate.toISOString() 
+        });
     };
 
     if (!product) return null;
@@ -545,15 +618,15 @@ function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: Prod
     return (
         <DialogContent>
             <DialogHeader>
-                <DialogTitle>Add New Batch for {product.name}</DialogTitle>
+                <DialogTitle>{isEditing ? `Edit Batch ${batch?.id}` : `Add New Batch`} for {product.name}</DialogTitle>
                 <DialogDescription>
-                   Enter the quantity, price, received date, and expiry date for the new stock.
+                   {isEditing ? `Update the details for this batch.` : `Enter the quantity, price, received date, and expiry date for the new stock.`}
                 </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4 py-4">
                  <div className="space-y-2">
                     <Label htmlFor="batchId">Batch ID</Label>
-                    <Input id="batchId" value={id} onChange={e => setId(e.target.value)} required disabled={isSubmitting}/>
+                    <Input id="batchId" value={id} onChange={e => setId(e.target.value)} required disabled={isSubmitting || isEditing}/>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-2">
@@ -621,7 +694,7 @@ function BatchForm({ product, onSubmit, onClose, isSubmitting }: { product: Prod
                 <DialogFooter>
                     <Button variant="outline" type="button" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
                     <Button type="submit" disabled={isSubmitting}>
-                        {isSubmitting ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Add Batch'}
+                        {isSubmitting ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Save Batch'}
                     </Button>
                 </DialogFooter>
             </form>
