@@ -153,18 +153,16 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
         const finalProductStates = new Map<string, { name: string, group: string, batches: Batch[], stock: number }>();
 
         for (const row of data) {
-            const { productId, productName, group, price, batchId, quantity } = row;
+            const { productId, productName, group, price, batchId, quantity, expiryDate, receivedDate } = row;
             if (!productId || !productName || !group || !price || !batchId || !quantity) {
                 console.warn("Skipping row with missing essential data:", row);
                 continue;
             }
 
-            let productState = finalProductStates.get(productId) || productsDataMap.get(productId);
+            let productState = finalProductStates.get(productId) || JSON.parse(JSON.stringify(productsDataMap.get(productId)));
             
             if (!productState) { 
                 productState = { name: productName, group, batches: [], stock: 0 };
-            } else { 
-                productState = JSON.parse(JSON.stringify(productState));
             }
             
             productState.name = productName;
@@ -175,8 +173,8 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
                 id: batchId,
                 price: parseFloat(price),
                 quantity: parseInt(quantity, 10),
-                expiryDate: row.expiryDate ? new Date(row.expiryDate).toISOString() : new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString(),
-                receivedDate: row.receivedDate ? new Date(row.receivedDate).toISOString() : new Date().toISOString()
+                expiryDate: expiryDate ? new Date(expiryDate).toISOString() : new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString(),
+                receivedDate: receivedDate ? new Date(receivedDate).toISOString() : new Date().toISOString()
             };
 
             if (existingBatchIndex !== -1) {
