@@ -41,16 +41,14 @@ const nextConfig: NextConfig = {
   },
 };
 
-if (process.env.NODE_ENV === 'production') {
-  const withPWA = withPWAInit({
+const withPWA = withPWAInit({
     dest: 'public',
     register: true,
     skipWaiting: true,
+    disable: process.env.NODE_ENV === 'development',
     fallbacks: {
-      document: '/offline',
+        document: '/offline',
     },
-  });
-  module.exports = withPWA(nextConfig);
-} else {
-  module.exports = nextConfig;
-}
+});
+
+export default withPWA(nextConfig);
