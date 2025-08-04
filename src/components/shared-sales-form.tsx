@@ -487,9 +487,7 @@ const updateQuantity = (productId: string, batchId: string, newQuantity: number)
                             mode="single"
                             selected={saleDate}
                             onSelect={(date) => date && setSaleDate(date)}
-                            disabled={(date) =>
-                                date > new Date() || date < new Date(new Date().setHours(0, 0, 0, 0))
-                            }
+                            disabled={(date) => date > new Date()}
                             initialFocus
                         />
                         </PopoverContent>
