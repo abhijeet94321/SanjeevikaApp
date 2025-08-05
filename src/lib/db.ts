@@ -162,11 +162,7 @@ export const bulkUpdateInventory = async (csvContent: string): Promise<{updatedP
             let productState = finalProductStates.get(productId);
             if (!productState) {
                 const existingProductData = productsDataMap.get(productId);
-                if (existingProductData) {
-                    productState = JSON.parse(JSON.stringify(existingProductData));
-                } else {
-                    productState = { name: productName, group, batches: [], stock: 0 };
-                }
+                productState = existingProductData ? JSON.parse(JSON.stringify(existingProductData)) : { name: productName, group, batches: [], stock: 0 };
             }
             
             productState.name = productName;
@@ -595,59 +591,58 @@ export const deleteUser = async (userId: string): Promise<void> => {
 
 // Real-time listener functions
 export const listenToProducts = (callback: (products: Product[]) => void) => {
-  const productsCol = collection(db, PRODUCTS_COLLECTION);
-  const q = query(productsCol, orderBy('name', 'asc'));
-  return onSnapshot(q, (snapshot) => {
-    const productList = snapshot.docs.map(doc => {
+  const q = query(collection(db, PRODUCTS_COLLECTION), orderBy("name", "asc"));
+
+  return onSnapshot(q, (querySnapshot) => {
+    const products = querySnapshot.docs.map(doc => {
       const data = doc.data();
       const batches = data.batches || [];
       return { 
-        id: doc.id, 
-        name: data.name,
-        group: data.group,
-        batches,
-        stock: calculateStockFromBatches(batches)
+          id: doc.id, 
+          name: data.name,
+          group: data.group,
+          batches,
+          stock: calculateStockFromBatches(batches)
       } as Product;
     });
-    callback(productList);
+    callback(products);
   }, (error) => {
-    console.error("Error listening to products:", error);
+    console.error("Product listener error: ", error);
     callback([]);
   });
 };
 
 export const listenToTransactions = (callback: (transactions: Transaction[]) => void) => {
-  const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
-  const q = query(transactionsCol, orderBy('date', 'desc'));
-  return onSnapshot(q, (snapshot) => {
-    const transactionList = snapshot.docs.map(doc => {
-        const data = doc.data();
-        return { 
-            id: doc.id, 
-            ...data,
-            date: (data.date as Timestamp).toDate().toISOString()
-        } as Transaction
+  const q = query(collection(db, TRANSACTIONS_COLLECTION), orderBy("date", "desc"));
+  
+  return onSnapshot(q, (querySnapshot) => {
+    const transactions = querySnapshot.docs.map(doc => {
+      const data = doc.data();
+      return { 
+          id: doc.id, 
+          ...data,
+          date: (data.date as Timestamp).toDate().toISOString()
+      } as Transaction
     });
-    callback(transactionList);
+    callback(transactions);
   }, (error) => {
-    console.error("Error listening to transactions:", error);
+    console.error("Transaction listener error: ", error);
     callback([]);
   });
 };
 
 export const listenToUsers = (callback: (users: User[]) => void) => {
-  const usersCol = collection(db, USERS_COLLECTION);
-  const q = query(usersCol, orderBy('name', 'asc'));
-  return onSnapshot(q, (snapshot) => {
-    const userList = snapshot.docs.map(doc => {
+  const q = query(collection(db, USERS_COLLECTION), orderBy("name", "asc"));
+  
+  return onSnapshot(q, (querySnapshot) => {
+    const users = querySnapshot.docs.map(doc => {
       const { password, ...userData } = doc.data();
       return { id: doc.id, ...userData } as User;
     });
-    callback(userList);
+    callback(users);
   }, (error) => {
-    console.error("Error listening to users:", error);
+    console.error("User listener error: ", error);
     callback([]);
   });
 };
-
     
