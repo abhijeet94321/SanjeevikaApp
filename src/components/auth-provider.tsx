@@ -198,38 +198,41 @@ const DataProvider = ({ children }: { children: ReactNode }) => {
     const [isDataLoading, setIsDataLoading] = useState(true);
 
     useEffect(() => {
-        let productCount = 0;
-        let transactionCount = 0;
-        let userCount = 0;
+        const loadingStatus = {
+            products: false,
+            transactions: false,
+            users: false,
+        };
 
         const checkDataLoaded = () => {
-            if (productCount > 0 && transactionCount > 0 && userCount > 0) {
+            if (loadingStatus.products && loadingStatus.transactions && loadingStatus.users) {
                 setIsDataLoading(false);
             }
         };
 
         const unsubProducts = listenToProducts((data) => {
             setProducts(data);
-            productCount = data.length > 0 ? 1 : 0;
+            loadingStatus.products = true;
             checkDataLoaded();
         });
         const unsubTransactions = listenToTransactions((data) => {
             setTransactions(data);
-            transactionCount = data.length > 0 ? 1 : 0;
+            loadingStatus.transactions = true;
             checkDataLoaded();
         });
         const unsubUsers = listenToUsers((data) => {
             setUsers(data);
-            userCount = data.length > 0 ? 1 : 0;
+            loadingStatus.users = true;
             checkDataLoaded();
         });
         
-        // Timeout to prevent perpetual loading state if collections are empty
+        // Timeout to prevent perpetual loading state if a listener fails
         const timer = setTimeout(() => {
             if(isDataLoading) {
+              console.warn("Data loading timed out. One or more Firestore listeners might have failed to initialize or a collection is empty.");
               setIsDataLoading(false);
             }
-        }, 3000);
+        }, 5000);
 
 
         return () => {
