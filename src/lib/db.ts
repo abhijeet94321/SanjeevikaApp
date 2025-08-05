@@ -597,13 +597,14 @@ export const deleteUser = async (userId: string): Promise<void> => {
 export const listenToProducts = (callback: (products: Product[]) => void) => {
   const productsCol = collection(db, PRODUCTS_COLLECTION);
   const q = query(productsCol, orderBy('name', 'asc'));
-  const unsubscribe = onSnapshot(q, (snapshot) => {
+  return onSnapshot(q, (snapshot) => {
     const productList = snapshot.docs.map(doc => {
       const data = doc.data();
       const batches = data.batches || [];
       return { 
         id: doc.id, 
-        ...data,
+        name: data.name,
+        group: data.group,
         batches,
         stock: calculateStockFromBatches(batches)
       } as Product;
@@ -611,14 +612,14 @@ export const listenToProducts = (callback: (products: Product[]) => void) => {
     callback(productList);
   }, (error) => {
     console.error("Error listening to products:", error);
+    callback([]);
   });
-  return unsubscribe;
 };
 
 export const listenToTransactions = (callback: (transactions: Transaction[]) => void) => {
   const transactionsCol = collection(db, TRANSACTIONS_COLLECTION);
   const q = query(transactionsCol, orderBy('date', 'desc'));
-  const unsubscribe = onSnapshot(q, (snapshot) => {
+  return onSnapshot(q, (snapshot) => {
     const transactionList = snapshot.docs.map(doc => {
         const data = doc.data();
         return { 
@@ -630,14 +631,14 @@ export const listenToTransactions = (callback: (transactions: Transaction[]) => 
     callback(transactionList);
   }, (error) => {
     console.error("Error listening to transactions:", error);
+    callback([]);
   });
-  return unsubscribe;
 };
 
 export const listenToUsers = (callback: (users: User[]) => void) => {
   const usersCol = collection(db, USERS_COLLECTION);
   const q = query(usersCol, orderBy('name', 'asc'));
-  const unsubscribe = onSnapshot(q, (snapshot) => {
+  return onSnapshot(q, (snapshot) => {
     const userList = snapshot.docs.map(doc => {
       const { password, ...userData } = doc.data();
       return { id: doc.id, ...userData } as User;
@@ -645,6 +646,8 @@ export const listenToUsers = (callback: (users: User[]) => void) => {
     callback(userList);
   }, (error) => {
     console.error("Error listening to users:", error);
+    callback([]);
   });
-  return unsubscribe;
 };
+
+    
