@@ -196,41 +196,43 @@ const DataProvider = ({ children }: { children: ReactNode }) => {
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [users, setUsers] = useState<User[]>([]);
     const [isDataLoading, setIsDataLoading] = useState(true);
+    const loadingStatusRef = useRef({
+        products: false,
+        transactions: false,
+        users: false,
+    });
 
     useEffect(() => {
-        const loadingStatus = {
-            products: false,
-            transactions: false,
-            users: false,
-        };
-
         const checkDataLoaded = () => {
-            if (loadingStatus.products && loadingStatus.transactions && loadingStatus.users) {
+            if (loadingStatusRef.current.products && loadingStatusRef.current.transactions && loadingStatusRef.current.users) {
                 setIsDataLoading(false);
             }
         };
 
         const unsubProducts = listenToProducts((data) => {
             setProducts(data);
-            loadingStatus.products = true;
+            loadingStatusRef.current.products = true;
             checkDataLoaded();
         });
         const unsubTransactions = listenToTransactions((data) => {
             setTransactions(data);
-            loadingStatus.transactions = true;
+            loadingStatusRef.current.transactions = true;
             checkDataLoaded();
         });
         const unsubUsers = listenToUsers((data) => {
             setUsers(data);
-            loadingStatus.users = true;
+            loadingStatusRef.current.users = true;
             checkDataLoaded();
         });
         
-        // Timeout to prevent perpetual loading state if a listener fails
         const timer = setTimeout(() => {
             if(isDataLoading) {
               console.warn("Data loading timed out. One or more Firestore listeners might have failed to initialize or a collection is empty.");
-              setIsDataLoading(false);
+              // Force loading to finish even if some listeners fail
+              if (!loadingStatusRef.current.products) loadingStatusRef.current.products = true;
+              if (!loadingStatusRef.current.transactions) loadingStatusRef.current.transactions = true;
+              if (!loadingStatusRef.current.users) loadingStatusRef.current.users = true;
+              checkDataLoaded();
             }
         }, 5000);
 
