@@ -12,6 +12,7 @@ const firebaseConfig = {
 
 // Initialize Firebase
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-const db = getFirestore(app);
+// Connect to the specific database instance.
+const db = getFirestore(app, "sanjeevika-db");
 
 export { app, db };
