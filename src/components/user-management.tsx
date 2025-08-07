@@ -67,6 +67,8 @@ export function UserManagement({ initialUsers, groups }: { initialUsers: User[],
       handleCloseForm();
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Could not save the user.", variant: 'destructive' });
+      // Re-throw to allow the form to handle the error state
+      throw error;
     } finally {
       setIsSubmitting(false);
     }
@@ -256,7 +258,6 @@ export function UserManagement({ initialUsers, groups }: { initialUsers: User[],
                 key={'new-user'}
                 onSave={handleAddUser}
                 onClose={handleCloseForm}
-                isSubmitting={isSubmitting}
                 users={users}
                 groups={groups}
             />
@@ -266,7 +267,7 @@ export function UserManagement({ initialUsers, groups }: { initialUsers: User[],
                 <AlertDialogHeader>
                     <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                     <AlertDialogDescription>
-                        This action cannot be undone. This will permanently delete the user {userToDelete?.name}.
+                        This will permanently delete the user {userToDelete?.name}.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -276,7 +277,7 @@ export function UserManagement({ initialUsers, groups }: { initialUsers: User[],
                         disabled={isSubmitting}
                         className={buttonVariants({ variant: "destructive" })}
                     >
-                        {isSubmitting ? 'Deleting...' : 'Delete'}
+                        {isSubmitting ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Delete'}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
@@ -285,15 +286,16 @@ export function UserManagement({ initialUsers, groups }: { initialUsers: User[],
   );
 }
 
-function UserForm({ onSave, onClose, isSubmitting, users, groups }: { onSave: (data: any) => void, onClose: () => void, isSubmitting: boolean, users: User[], groups: string[] }) {
+function UserForm({ onSave, onClose, users, groups }: { onSave: (data: any) => Promise<any>, onClose: () => void, users: User[], groups: string[] }) {
     const [name, setName] = React.useState('');
     const [email, setEmail] = React.useState('');
     const [password, setPassword] = React.useState('');
     const [role, setRole] = React.useState<'admin' | 'representative'>('representative');
     const [group, setGroup] = React.useState('');
     const [error, setError] = React.useState('');
+    const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
         if (users.some(u => u.email === email)) {
@@ -304,8 +306,16 @@ function UserForm({ onSave, onClose, isSubmitting, users, groups }: { onSave: (d
             setError('A group is required for representatives.');
             return;
         }
-        const formData = { name, email, password, role, group: role === 'admin' ? '' : group, isActive: true };
-        onSave(formData);
+        
+        setIsSubmitting(true);
+        try {
+            const formData = { name, email, password, role, group: role === 'admin' ? '' : group, isActive: true };
+            await onSave(formData);
+        } catch (e) {
+            // Error is already toasted by the caller
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -360,7 +370,7 @@ function UserForm({ onSave, onClose, isSubmitting, users, groups }: { onSave: (d
                 <DialogFooter>
                     <Button variant="outline" type="button" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
                     <Button type="submit" disabled={isSubmitting}>
-                        {isSubmitting ? 'Saving...' : 'Add User'}
+                        {isSubmitting ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"></div> : 'Add User'}
                     </Button>
                 </DialogFooter>
             </form>
