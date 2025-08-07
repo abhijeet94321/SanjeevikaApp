@@ -1,3 +1,4 @@
+
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
 
@@ -12,7 +13,6 @@ const firebaseConfig = {
 
 // Initialize Firebase
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-// Connect to the specific database instance.
-const db = getFirestore(app, "sanjeevika-db");
+const db = getFirestore(app);
 
 export { app, db };
